@@ -17,14 +17,14 @@ const example=()=>({namespace:"audio/my_amplifier",availability_topic:"audio/my_
 try{const font=new FontFace("AmpSignature",'url("'+base+'PlaywriteAUSA.ttf")');font.load().then(f=>document.fonts.add(f)).catch(()=>{})}catch{}
 class AmpAdvocate extends HTMLElement {
  constructor(){super();this.attachShadow({mode:"open"});this.data=null;this.ui=read("amp_advocate/ui")||{amp:null,pages:{},scroll:{}};this.settings=false;this.draft=null;this.discovery=[];this.status="";this.pending=false;this.editing=false;this.refreshQueued=false;this._connected=false;}
- set hass(value){this._hass=value;if(this._connected&&!this.data&&!this.loading)this.load();if(this.navHost&&this.data)this.navHost.update(this.data.navigation,value,this.clientWidth)}
+ set hass(value){this._hass=value;if(this._connected&&!this.data&&!this.loading)this.load();if(this.navHost&&this.data){this.navHost.update(this.data.navigation,value,this.clientWidth);this.shell.classList.toggle("dark",this.theme());this.root.querySelector(".logo").src=base+(this.theme()?"icon-dark.png":"icon.png")}}
  set panel(value){this._panel=value}
  connectedCallback(){
   this._connected=true;this.shadowRoot.innerHTML='<style>'+CSS+AMP_CSS+'</style><div class="shell"><header class="app-header"><button class="icon" data-action="menu" aria-label="Open Home Assistant sidebar">'+svg("list")+'</button><div class="heading"><img class="logo" alt="" src="'+base+'icon.png"><h1>Amp Advocate</h1></div><span class="version"></span></header><div class="top-space"></div><div class="amp-scroll"><main class="content"></main></div><div class="savebar" hidden></div><div class="bottom-space"></div><dialog></dialog></div>';
   this.root=this.shadowRoot;this.shell=this.root.querySelector(".shell");this.scroll=this.root.querySelector(".amp-scroll");this.content=this.root.querySelector("main");this.dialog=this.root.querySelector("dialog");this.savebar=this.root.querySelector(".savebar");
   this.root.onclick=e=>this.click(e);this.root.onchange=e=>this.change(e);this.root.oninput=e=>this.input(e);
   this.scroll.onscroll=()=>{if(!this.settings){this.ui.scroll[this.ui.amp+":"+this.page()]=this.scroll.scrollTop;this.persist()}};
-  this.dialog.addEventListener("cancel",()=>this.dialog.close());
+  this.dialog.addEventListener("cancel",e=>{e.preventDefault();this.dialog.close("cancel")});
   // Existing Floating Nav Bar host uses a single mount. Reserve top below the header and bottom independently.
   this.navMount=document.createElement("div");this.navMount.style.display="contents";this.shell.append(this.navMount);
   this.navHost=new NavigationHost(this.navMount,clearance=>{for(const side of ["top","bottom"]){this.root.querySelector("."+side+"-space").style.minHeight=clearance[side]+"px";const mount=this.navMount.querySelector(".hosted-navigation."+side);if(mount)this.root.querySelector("."+side+"-space").append(mount)}},(side,error)=>{if(error)this.show(side+" navigation: "+error)});
@@ -43,7 +43,7 @@ class AmpAdvocate extends HTMLElement {
  show(msg){this.status=String(msg);const el=this.content?.querySelector(".status-area");if(el){el.textContent=this.status;el.hidden=!this.status}else if(this._connected)this.render()}
  render(){
   if(!this._connected)return;
-  const before=this.scroll.scrollTop;this.shell.classList.toggle("dark",this.theme());this.root.querySelector(".version").textContent=this.data?"v"+this.data.version:"";
+  const before=this.scroll.scrollTop;this.shell.classList.toggle("dark",this.theme());this.root.querySelector(".logo").src=base+(this.theme()?"icon-dark.png":"icon.png");this.root.querySelector(".version").textContent=this.data?"v"+this.data.version:"";
   if(!this.data){this.content.innerHTML='<div class="status-area" role="status">'+esc(this.status||"Connecting to Home Assistant…")+'</div>'+btn("reload","Retry");return}
   const visible=this.data.amplifiers.filter(a=>!a.hidden);
   if(!this.amp())this.ui.amp=visible.find(a=>a.id===this.data.default)?.id||visible[0]?.id||null;
@@ -154,7 +154,7 @@ class AmpAdvocate extends HTMLElement {
  }
  async confirmDialog(title,body){
   this.dialog.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(body)+'</p><div class="actions"><button class="primary" value="confirm">Confirm</button><button value="cancel">Cancel</button></div>';
-  return new Promise(resolve=>{this.dialog.onclose=()=>resolve(this.dialog.returnValue==="confirm");this.dialog.querySelectorAll("button").forEach(b=>b.onclick=()=>this.dialog.close(b.value));this.dialog.showModal()});
+  return new Promise(resolve=>{this.dialog.onclose=()=>resolve(this.dialog.returnValue==="confirm");this.dialog.querySelectorAll("button").forEach(b=>b.onclick=()=>this.dialog.close(b.value));this.dialog.returnValue="cancel";this.dialog.showModal()});
  }
  async command(key,value){
   if(this.pending)return;const a=this.amp(),c=a?.capabilities.find(x=>x.id===key);if(!c||!c.writable)return;

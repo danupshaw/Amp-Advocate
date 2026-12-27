@@ -55,7 +55,7 @@ dialog{color:var(--cr-text);background:var(--cr-surface);border:1px solid var(--
 dialog h2{font:400 20px/1.65 var(--signature);margin:0 0 7px}
 .actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0}
 .amp-grid .actions{margin-bottom:0}
-button{padding:4px 15px;border-radius:9999px;min-height:0;line-height:20px;font-size:16px;white-space:normal}
+button{padding:4px 15px;border-radius:9px;min-height:0;line-height:20px;font-size:16px;white-space:normal}
 button.icon{width:32px;height:32px;min-height:32px;padding:0;border-radius:50%}
 button.selected:not(.icon){color:var(--cr-text);background:var(--cr-surface);border:1px solid var(--cr-line);box-shadow:0 0 8px 2px #ff914d85}
 .status-area[hidden]{display:none}

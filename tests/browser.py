@@ -17,15 +17,16 @@ with sync_playwright() as pw:
         p=b.new_page(viewport={"width":w,"height":h},device_scale_factor=1)
         errors=[];p.on("pageerror",lambda e:errors.append(str(e)))
         p.goto(url+"?theme="+theme)
-        p.locator("amp-advocate-panel").get_by_text("Demo Receiver",exact=True).last.wait_for()
+        p.locator(".amp-name").filter(has_text="Demo Receiver").wait_for()
         p.wait_for_timeout(400)
+        assert p.locator(".app-header .logo").get_attribute("src").endswith("icon-dark.png" if theme=="dark" else "icon.png")
         p.screenshot(path=str(root/f"docs/screenshots/{name}.png"))
         assert p.locator("amp-advocate-panel").evaluate("(e)=>{let s=e.shadowRoot.querySelector('.amp-scroll'); return s.scrollWidth<=s.clientWidth+1}")
         for page in ["Sound","Equalization","Speakers","Zones","Inputs","Video","Remote","Diagnostics","Amplifier settings","Overview"]:
             p.locator('select[data-action="page"]').select_option(page)
         assert p.evaluate("calls.filter(x=>x.op==='command').length")==0
         p.locator('select[data-action="amp"]').select_option("demo-mqtt")
-        assert p.locator("amp-advocate-panel").get_by_text("Demo Tube Amplifier",exact=True).last.is_visible()
+        p.locator(".amp-name").filter(has_text="Demo Tube Amplifier").wait_for()
         p.locator('select[data-action="amp"]').select_option("demo-avr")
         p.locator('select[data-cap="input_mode"]').select_option("Digital")
         p.locator("dialog").get_by_role("button",name="Cancel").click()
@@ -35,7 +36,7 @@ with sync_playwright() as pw:
         p.get_by_text("matching reported state (mock)",exact=True).first.wait_for()
         assert p.evaluate("calls.filter(x=>x.op==='command').length")==1
         p.locator('button[data-action="settings"]').first.click()
-        p.get_by_text("Amplifier Manager",exact=True).wait_for()
+        p.get_by_role("heading",name="Amplifier Manager",exact=True).wait_for()
         p.locator('button[data-action="add-mqtt"]').click()
         p.get_by_text("Custom amplifier · MQTT profile",exact=True).wait_for()
         p.locator('button[data-action="save"]').click()
