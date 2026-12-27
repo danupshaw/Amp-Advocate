@@ -174,5 +174,13 @@ with sync_playwright() as pw:
         padding=p.locator('button[data-action="save"]').evaluate("e=>({top:getComputedStyle(e).paddingTop,bottom:getComputedStyle(e).paddingBottom,height:e.getBoundingClientRect().height,radius:getComputedStyle(e).borderRadius})")
         print(name,padding,"navigation, isolation, confirmation, settings OK")
         p.close()
+        comparison=b.new_page(viewport={"width":w,"height":h},device_scale_factor=1)
+        comparison.goto(url.replace("demo.html","reference.html")+"?theme="+theme)
+        expect(comparison.locator(".player")).to_have_count(4)
+        comparison.screenshot(path=str(root/f"docs/screenshots/v0.3.0/{name}-crescendo-comparison.jpg"),type="jpeg",quality=84,full_page=True)
+        metrics=comparison.locator(".player").evaluate_all("""els=>els.map(e=>{const pct=e.querySelector('.pct'),art=e.querySelector('.art'),slider=e.querySelector('.volume input[type=range]');return {pct:getComputedStyle(pct).fontFamily,art:art.getBoundingClientRect().width,slider:slider.getBoundingClientRect().width,border:getComputedStyle(e).borderColor}})""")
+        assert metrics[0]["pct"]==metrics[2]["pct"] and metrics[1]["pct"]==metrics[3]["pct"],metrics
+        print(name,"Crescendo/Amp Advocate rendered comparison",metrics)
+        comparison.close()
     b.close()
 server.shutdown()

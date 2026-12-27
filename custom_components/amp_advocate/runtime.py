@@ -310,6 +310,11 @@ class Runtime:
             p=presentation(e,self.player_device(e),self.hass.states.get(e.entity_id))
             if action=="play_pause":action="pause" if p["state"] in ("playing","buffering") else "play"
             key="media:"+target+":"+action
+            if target=="secondary" and action=="volume":
+                for other in self.adapters.values():
+                    bound=self.integrated_entity(other)
+                    if bound and bound.entity_id==e.entity_id:
+                        p["maximum"]=min(p["maximum"],other.config.get("volume_limit",100))
             service,params,proof=action_plan(p,action,value)
             eid=e.entity_id;ref=entity_ref(e)
             if eid in self.media_busy:raise Invalid("Wait for this player's pending command.")
