@@ -6,6 +6,10 @@ Automated local tests, actual Home Assistant API lifecycle matrix, and desktop/m
 
 Read-only registry investigation identified an AVR-X3900H through TheFab21 and an MC331 controller with 47 entities. The actual receiver was in Stereo, with no AURO parameter entities. No live device commands, integration install/restart, firmware flash or direct network query was performed. See verification and profile docs.
 
+## Executed verification
+
+Candidate run [52151118000](https://github.com/danupshaw/Amp-Advocate/actions/runs/52151118000) passed all four verification jobs after correction of an actual toolbar layout failure caught by the earlier browser run. The latest source iteration passes 53 local unit tests, Python compilation and JavaScript syntax checks. The final release workflow reruns the full gates on the exact release commit; follow the Actions result for the authoritative final status.
+
 ## Remaining grouped validation (separate authorization)
 
 1. After installation, refresh receiver diagnostics in the present mode; compare current source/input mode, volume limit, HDMI output and speaker readouts using the receiver UI. No changes.
