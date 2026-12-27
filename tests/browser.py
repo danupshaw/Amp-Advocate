@@ -59,7 +59,7 @@ with sync_playwright() as pw:
         assert p.evaluate("calls.filter(x=>x.op==='command').length")==0
         p.locator('select[data-cap="input_mode"]').select_option("Digital")
         p.locator("dialog").get_by_role("button",name="Confirm").click()
-        p.get_by_text("matching reported state (mock)",exact=True).first.wait_for()
+        expect(p.locator(".status-area")).to_have_text("matching reported state (mock)",timeout=10000)
         assert p.evaluate("calls.filter(x=>x.op==='command').length")==1
         p.locator('button[data-action="settings"]').first.click()
         p.get_by_role("heading",name="Amplifier Manager",exact=True).wait_for()

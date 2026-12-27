@@ -26,14 +26,14 @@ class AmpAdvocate extends HTMLElement {
   if(!this.boundEvents){this.root.addEventListener("click",e=>this.click(e));this.root.addEventListener("change",e=>this.change(e));this.root.addEventListener("input",e=>this.input(e));this.boundEvents=true;}
   this.root.addEventListener("pointercancel",()=>{this.editing=false;this.queue()});
   this.scroll.onscroll=()=>{if(!this.settings){this.ui.scroll[this.ui.amp+":"+this.page()]=this.scroll.scrollTop;this.persist()}};
-  this.dialog.addEventListener("cancel",e=>{e.preventDefault();this.dialog.close("cancel")});
+  this.dialog.addEventListener("cancel",e=>{e.preventDefault();if(this.finishConfirmation)this.finishConfirmation(false);else this.dialog.close("cancel")});
   // Existing Floating Nav Bar host uses a single mount. Reserve top below the header and bottom independently.
   this.navMount=document.createElement("div");this.navMount.style.display="contents";this.shell.append(this.navMount);
   this.navHost=new NavigationHost(this.navMount,clearance=>{for(const side of ["top","bottom"]){this.root.querySelector("."+side+"-space").style.minHeight=clearance[side]+"px";const mount=this.navMount.querySelector(".hosted-navigation."+side);if(mount)this.root.querySelector("."+side+"-space").append(mount)}},(side,error)=>{if(error)this.show(side+" navigation: "+error)});
   this.resize=new ResizeObserver(()=>{if(this.data)this.navHost.update(this.data.navigation,this._hass,this.clientWidth)});this.resize.observe(this);
   this.render();if(this._hass)this.load();
  }
- disconnectedCallback(){this._connected=false;this.unsubscribe?.();this.unsubscribe=null;this.resize?.disconnect();this.navHost?.disconnect();clearTimeout(this.timer);clearInterval(this.periodic);this.periodic=null}
+ disconnectedCallback(){this.finishConfirmation?.(false);this._connected=false;this.unsubscribe?.();this.unsubscribe=null;this.resize?.disconnect();this.navHost?.disconnect();clearTimeout(this.timer);clearInterval(this.periodic);this.periodic=null}
  async req(op,payload={}){return this._hass.callWS({type:"amp_advocate/request",op,payload})}
  async load(){if(this.loading)return;this.loading=true;try{this.data=await this.req("snapshot");if(!this._connected)return;this.render();if(!this.unsubscribe&&this._hass.connection?.subscribeMessage){this.unsubscribe=await this._hass.connection.subscribeMessage(()=>this.queue(),{type:"amp_advocate/subscribe"});if(!this._connected){this.unsubscribe();this.unsubscribe=null}}if(!this.periodic)this.periodic=setInterval(()=>this.queue(),5000)}catch(e){this.show(e.message||"Could not connect to Amp Advocate.")}finally{this.loading=false}}
  queue(){clearTimeout(this.timer);this.timer=setTimeout(()=>this.pull(),250)}
@@ -173,7 +173,7 @@ class AmpAdvocate extends HTMLElement {
  }
  async confirmDialog(title,body){
   this.dialog.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(body)+'</p><div class="actions"><button class="primary" value="confirm">Confirm</button><button value="cancel">Cancel</button></div>';
-  return new Promise(resolve=>{this.dialog.onclose=()=>resolve(this.dialog.returnValue==="confirm");this.dialog.querySelectorAll("button").forEach(b=>b.onclick=()=>{this.dialog.onclose=null;this.dialog.close(b.value);resolve(b.value==="confirm")});this.dialog.returnValue="cancel";this.dialog.showModal()});
+  return new Promise(resolve=>{this.dialog.onclose=null;this.finishConfirmation=approved=>{this.finishConfirmation=null;this.dialog.close(approved?"confirm":"cancel");resolve(approved)};this.dialog.querySelectorAll("button").forEach(b=>b.onclick=()=>this.finishConfirmation?.(b.value==="confirm"));this.dialog.returnValue="cancel";this.dialog.showModal()});
  }
  async command(key,value){
   if(this.pending)return;const a=this.amp(),c=a?.capabilities.find(x=>x.id===key);if(!c||!c.writable)return;
