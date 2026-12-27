@@ -80,3 +80,33 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("input_mode",b.values)
         b.on_telnet("Zone2","PS","BAS 50");self.assertEqual(b.values["zone2_bass"][0],0)
         self.assertNotIn("zone2_bass",a.values)
+
+    async def test_mqtt_fresh_ack_and_exact_nonretained_publish(self):
+        self.r.mqtt_loaded=lambda:True
+        callbacks={};publications=[]
+        async def sub(h,topic,fn,qos):
+            callbacks[topic]=fn
+            return lambda:callbacks.pop(topic,None)
+        async def pub(h,topic,payload,qos,retain):
+            publications.append((topic,payload,qos,retain))
+            callbacks["audio/test/state"](NS(payload="20",retain=False))
+        mqtt=stub("homeassistant.components.mqtt",async_subscribe=sub,async_publish=pub)
+        components=stub("homeassistant.components",mqtt=mqtt)
+        row={"id":"a","adapter":"mqtt","volume_limit":50,"profile":{"namespace":"audio/test","stale_after":60,"controls":[{"id":"v","kind":"number","label":"Volume","page":"Overview","minimum":0,"maximum":100,"step":1,"unit":"%","risk":"routine","state_topic":"audio/test/state","command_topic":"audio/test/set"}]}}
+        a=TopicAdapter(self.r,row)
+        await a.start();self.assertEqual(publications,[])
+        callbacks["audio/test/state"](NS(payload="10",retain=True))
+        self.assertFalse(a.caps()[0].writable)
+        callbacks["audio/test/state"](NS(payload="10",retain=False))
+        c=a.caps()[0];self.assertTrue(c.writable);self.assertEqual(c.maximum,50)
+        with self.assertRaises(Invalid):c.validate(51)
+        self.assertEqual(await a.send(c,20,None),"matching fresh MQTT state")
+        self.assertEqual(publications,[("audio/test/set","20.0",1,False)])
+        await a.stop();self.assertEqual(callbacks,{})
+    async def test_config_save_rolls_back_when_persistence_fails(self):
+        self.r.adapters={}
+        before=self.r.config.copy()
+        self.r.store.async_save.side_effect=OSError()
+        cfg=defaults();cfg["theme"]="dark"
+        with self.assertRaises(OSError):await self.r.save(cfg)
+        self.assertEqual(self.r.config,before)

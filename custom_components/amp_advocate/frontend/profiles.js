@@ -6,11 +6,11 @@ const opt=(v,t,s)=>'<option value="'+esc(v)+'" '+(s===v?"selected":"")+'>'+esc(t
 const button=(action,label,i,j="")=>'<button data-action="'+action+'" data-i="'+i+'" data-j="'+j+'">'+esc(label)+'</button>';
 const field=(label,i,j,key,value,type="text",extra="")=>'<label class="field">'+esc(label)+'<input data-profile="'+i+'" data-control="'+j+'" data-key="'+key+'" type="'+type+'" value="'+esc(value??"")+'" '+extra+'></label>';
 const select=(label,i,j,key,value,opts)=>'<label class="field">'+esc(label)+'<select data-profile="'+i+'" data-control="'+j+'" data-key="'+key+'">'+opts.map(x=>opt(x[0],x[1],value)).join("")+'</select></label>';
-export function profileEditor(profile,i,raw){
+export function profileEditor(profile,i,raw,opened=new Set()){
  const p=profile||{namespace:"",controls:[]};
  return '<details open><summary>MQTT connection and controls</summary><div class="body"><div class="fields">'+
  field("Dedicated topic namespace",i,"","namespace",p.namespace)+field("Availability topic (optional)",i,"","availability_topic",p.availability_topic)+field("Available payload",i,"","available_payload",p.available_payload??"online")+field("State timeout (seconds)",i,"","stale_after",p.stale_after??300,"number","min=15 max=86400")+'</div>'+
- p.controls.map((c,j)=>'<details class="map-card" data-control-card="'+i+':'+j+'"><summary>'+esc(c.label||"New control")+' · '+esc(c.kind)+'</summary><div class="body"><div class="fields">'+
+ p.controls.map((c,j)=>'<details class="map-card" data-control-card="'+i+':'+j+'" '+(opened.has(i+':'+j)?'open':'')+'><summary>'+esc(c.label||"New control")+' · '+esc(c.kind)+'</summary><div class="body"><div class="fields">'+
  field("Control ID",i,j,"id",c.id)+field("Label",i,j,"label",c.label)+select("Control type",i,j,"kind",c.kind,["toggle","number","select","readout"].map(x=>[x,x]))+
  select("Page",i,j,"page",c.page,pages.map(x=>[x,x]))+field("State topic",i,j,"state_topic",c.state_topic)+field("Command topic (optional)",i,j,"command_topic",c.command_topic)+field("State JSON key (optional)",i,j,"state_key",c.state_key)+field("Command JSON key (optional)",i,j,"command_key",c.command_key)+
  (c.kind==="number"?field("Minimum",i,j,"minimum",c.minimum??0,"number","step=any")+field("Maximum",i,j,"maximum",c.maximum??100,"number","step=any")+field("Step",i,j,"step",c.step??1,"number","step=any min=0.000001")+field("Unit",i,j,"unit",c.unit)+field("Scale",i,j,"scale",c.scale??1,"number","step=any")+field("Offset",i,j,"offset",c.offset??0,"number","step=any"):c.kind==="select"?field("Options (comma-separated)",i,j,"options",c.options?.join(", ")):c.kind==="toggle"?field("On payload",i,j,"true_payload",c.true_payload??"ON")+field("Off payload",i,j,"false_payload",c.false_payload??"OFF"):"")+
@@ -38,7 +38,7 @@ export function stagePortable(cfg,uid){
    row.profile={namespace:"",stale_after:c.stale_after??300,controls:(c.profile_schema||[]).map(x=>{
     const {writable_requested,state_json,command_json,...spec}=x;
     return {...spec,state_topic:"",...(writable_requested?{command_topic:""}:{}),...(state_json?{state_key:""}:{}),...(command_json?{command_key:""}:{})}
-   })};row._needsMapping=true
+   })};row._needsMapping=true;row._availabilityRequested=!!c.availability_requested;if(row._availabilityRequested)row.profile.availability_topic=""
   }else{row._needsMapping=true;if(c.adapter==="entity"){row.entities=[];row._entitySchema=c.entity_schema||[]}}
   return row
  });

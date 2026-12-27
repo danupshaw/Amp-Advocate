@@ -68,7 +68,9 @@ BLOCKS={"speaker_distances":("Speaker distances","Speakers","SSSDE ?","SSSDE"),
         "calibration":("Calibration levels","Speakers","SSLEV ?","SSLEV"),
         "speaker_config":("Speaker configuration","Speakers","SSSPC ?","SSSPC"),
         "input_names":("Input names","Inputs","SSFUN ?","SSFUN"),
-        "input_visibility":("Input visibility","Inputs","SSSOD ?","SSSOD")}
+        "input_visibility":("Input visibility","Inputs","SSSOD ?","SSSOD"),
+        "sample_rate":("Sample rate","Diagnostics","SSINFAISFSV ?","SSINFAISFSV"),
+        "input_format":("Input channel format","Diagnostics","SSINFAISFOR ?","SSINFAISFOR")}
 
 def parse_advertisement(xml):
     if not isinstance(xml,str) or len(xml)>1_500_000 or "<!DOCTYPE" in xml.upper() or "<!ENTITY" in xml.upper():

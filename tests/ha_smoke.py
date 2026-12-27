@@ -15,6 +15,7 @@ async def main():
         hass=HomeAssistant(directory)
         hass.config_entries=ConfigEntries(hass,{})
         await hass.config_entries.async_initialize()
+        if hasattr(dr,"async_setup"):dr.async_setup(hass)
         await dr.async_load(hass)
         await er.async_load(hass)
         hass.http=SimpleNamespace(async_register_static_paths=AsyncMock())

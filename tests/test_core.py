@@ -101,3 +101,13 @@ class Identity(unittest.TestCase):
         c=Capability("x:volume","Volume",["Zones"])
         self.assertEqual(native_action(e,c,25),("media_player","volume_set",{"entity_id":"media_player.zone_two","volume_level":.25}))
 if __name__=="__main__":unittest.main()
+
+class AdditionalSafety(unittest.TestCase):
+    def test_numeric_boolean_and_overflow(self):
+        c=validate_profile(sample())["controls"][0]
+        self.assertIsNone(mqtt_decode(c,'{"value":true}'))
+        c["offset"]=-1e308;c["scale"]=1e-308
+        with self.assertRaises(Invalid):mqtt_encode(c,20)
+    def test_advertised_zone_count_without_enrollment(self):
+        self.assertEqual(parse_advertisement("<root><DeviceZones>2</DeviceZones></root>")["__zones__"]["count"],2)
+        self.assertNotIn("__zones__",parse_advertisement("<root><DeviceZones>999</DeviceZones></root>"))

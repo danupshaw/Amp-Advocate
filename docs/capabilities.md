@@ -8,7 +8,7 @@
 | Input Mode (separate from source) | R | conditional | SD, advertised options + fresh response; ARC/eARC indication is read-only; sensitive |
 | Sound category and mode | E | E | Existing selects/media player; actual advertised choices |
 | Quick/Smart Select | E | no | Preset recalls can change volume; safe recall verification pending |
-| Audio input/format, active speakers, video info | E | no | Existing diagnostic sensors where exposed; no inferred upmix attribution |
+| Audio input/format, active speakers, video info | E | no | Existing diagnostic sensors and sample rate/channel format read queries where exposed; no inferred upmix attribution |
 | Auro-Matic Preset / Auro-3D Mode | R | conditional | PSAUROPR / PSAUROMODE, separate options, Auro context |
 | Auro-Matic Strength | R | no | PSAUROST; captured 0–15 advertised range; installed library's 1–16 conflict, main branch source 00–15; retain read-only until physical mapping is checked |
 | Center Spread / Neural:X / Speaker Virtualizer | R | conditional | PSCES / PSNEURAL / PSSPV; mode-gated |
@@ -23,11 +23,11 @@
 | Bass / treble | E/R | E/read-only supplemental | Numeric wire mapping pending |
 | Graphic EQ per frequency / graphical EQ | R | conditional | Setup API full curve, editable menu, valid channel and MultEQ off; advanced opt-in |
 | Channel trims / subwoofer / preset | E | E | Existing available entity; exact registered channel |
-| Speaker layout / amp assignment | unknown | no | Advanced configuration not implemented |
+| Speaker layout / amp assignment | R | no | Read-only reported layout; safe layout assignment and recovery not implemented |
 | Distance, crossover, calibration levels, speaker configuration | R | conditional | SSSDE / SSCFR / SSLEV / SSSPC; configured channels only, metric unit and discrete crossover list; sensitive with fresh readback |
 | Front A/B | R | conditional | PSFRONT, sensitive routing change |
 | Zone power, volume, mute, source | E | E | Exact registered Zone2/Zone3 media player; no unconfigured zone control |
-| Zone 2 L/R output levels | R | no | Z2CVFL / Z2CVFR candidate; per-channel mapping pending |
+| Zone 2 L/R output levels | R | no | Z2CV? combined read, Z2CVFL / Z2CVFR candidate; per-channel mapping pending |
 | Zone 2 bass, treble, stereo/mono, HPF; All Zone Stereo | R | no | Zone-scoped queries only; no supplemental setters |
 | Zone sleep, fixed/variable output, limits | E/unknown | E/unknown | Existing exposed entity only; advanced setup not implemented |
 | Source list, names, visibility | E/R | E/no | Source selection existing; SSFUN / SSSOD reports only |
@@ -51,4 +51,4 @@ Conditional supplemental setters require the reviewed upstream runtime, healthy 
 - LaserGuruGuy/denon_avr X3900H-generation Deviceinfo and Telnet fixture and protocol documentation.
 - Private companion capability audit: used as research guidance only; private inventory not redistributed.
 
-Setup API accesses only fixed allowlisted paths on the enrolled receiver’s private IP using the shared HA HTTP client; no redirects, no background polling, no unrestricted proxy. Local HTTP 11080 matches the existing integration; use a trusted LAN. Additional controls require a separate advance-control opt-in, fresh response and backend validation.
+Setup API accesses only fixed allowlisted paths on the enrolled receiver’s private IP using the shared HA HTTP client; no redirects, no background polling, no unrestricted proxy. Local HTTP 11080 matches the existing integration; use a trusted LAN. Additional controls require a separate advanced-control opt-in, fresh response and backend validation.

@@ -175,7 +175,7 @@ class FabAdapter(Adapter):
                     result.append(Capability("input_detected","Reported audio input mode",["Overview","Inputs"],"readout",value,status=c.status,transport=c.transport,evidence=c.evidence,detail="ARC/eARC indicates the receiver’s reported connection, not a separate source."))
         for key,lines in self.blocks.items():
             label,page,_,_=protocol.BLOCKS[key]
-            if lines and key not in ("speaker_config","speaker_distances","calibration","crossovers"):result.append(Capability(key,label,[page],"readout"," · ".join(lines),status="available" if connected else "unavailable",evidence="receiver report",transport="Shared Telnet",detail="Read-only configuration report."))
+            if lines and key not in ("speaker_config","speaker_distances","calibration","crossovers"):result.append(Capability(key,label,[page],"readout"," · ".join(lines),status="available" if connected and now-self.block_at.get(key,0)<120 else "unavailable",evidence="receiver report",transport="Shared Telnet",detail="Read-only receiver report."))
         # Zone advertisements are not an authorization to create another zone entity.
         zones=self.advertised.get("__zones__",{}).get("count",0)
         for z in range(2,min(zones,3)+1):
