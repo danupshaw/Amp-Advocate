@@ -176,7 +176,7 @@ class Runtime:
         amps=[]
         for aid,a in self.adapters.items():
             caps=a.caps();d=self.device(a.config)
-            amps.append({"id":aid,"name":a.config["name"],"adapter":a.config["adapter"],"manufacturer":d.manufacturer if d else "","model":d.model if d else "",
+            amps.append({"id":aid,"name":a.config["name"],"icon":a.config.get("icon","amplifier"),"adapter":a.config["adapter"],"manufacturer":d.manufacturer if d else "","model":d.model if d else "",
                           "firmware":d.sw_version if d else None,"available":any(c.status=="available" for c in caps),"pages":[p for p in PAGES if p in set(available_pages(caps))|set(getattr(a,"discovery_pages",lambda:set())())],"hidden":a.config["hidden"],"default_page":a.config["default_page"],"advanced":a.config["advanced"],
                           "capabilities":[c.public() for c in caps],"eq_channels":getattr(a,"eq_choices",{}),"eq_channel":getattr(a,"eq_channel",None),"restore_values":getattr(a,"snapshots",{}),"refresh_seconds":a.latency,"busy":a.lock.locked(),
                           "candidates":[{"label":s.label,"page":s.page,"status":"unknown / not exposed" if not any(c.id==s.key for c in caps) else "reported"} for s in SPECS] if a.config["adapter"]=="denon" else []})

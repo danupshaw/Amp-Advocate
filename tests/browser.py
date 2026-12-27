@@ -35,6 +35,24 @@ with sync_playwright() as pw:
         p.locator(".eq-plot").wait_for()
         p.screenshot(path=str(root/f"docs/screenshots/{name}-eq.png"))
         p.locator('select[data-action="page"]').select_option("Overview")
+        # Local slider input is only a preview. Exactly one command on commit.
+        slider=p.locator('input[type="range"][data-cap="main:volume"]')
+        slider.evaluate("(e)=>{for(const v of [44,45,46]){e.value=v;e.dispatchEvent(new Event('input',{bubbles:true,composed:true}))}}")
+        assert p.evaluate("calls.filter(x=>x.op==='command').length")==0
+        slider.evaluate("(e)=>e.dispatchEvent(new Event('change',{bubbles:true,composed:true}))")
+        expect(p.locator(".status-area")).to_have_text("matching reported state (mock)")
+        assert p.evaluate("calls.filter(x=>x.op==='command').length")==1
+        p.locator('select[data-action="page"]').select_option("Diagnostics")
+        scroller=p.locator(".amp-scroll")
+        scroller.evaluate("(e)=>e.scrollTop=350")
+        p.wait_for_timeout(250)
+        prior_scroll=scroller.evaluate("(e)=>e.scrollTop")
+        p.reload()
+        expect(p.locator('select[data-action="page"]')).to_have_value("Diagnostics")
+        if prior_scroll>0:
+            assert abs(p.locator(".amp-scroll").evaluate("(e)=>e.scrollTop")-prior_scroll)<=5
+        p.locator('select[data-action="page"]').select_option("Overview")
+        # Reload reset the mock server call recording, not the saved page.
         p.locator('select[data-cap="input_mode"]').select_option("Digital")
         p.locator("dialog").get_by_role("button",name="Cancel").click()
         expect(p.locator('select[data-cap="input_mode"]')).not_to_have_value("Digital")

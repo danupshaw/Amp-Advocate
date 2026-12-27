@@ -14,7 +14,7 @@ export const AMP_CSS=`
 .amp-nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(125px,220px) auto;gap:10px;align-items:end;background:var(--cr-surface);border:1px solid var(--cr-line);border-radius:16px;padding:10px 12px;margin-bottom:14px}
 .amp-nav label{font-size:12px;color:var(--cr-muted);display:grid;gap:3px}
 .amp-nav select{font-size:15px;min-height:34px}
-.amp-name{font:400 clamp(21px,3vw,27px)/1.65 var(--signature);margin:0}.title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.amp-name svg{display:inline-block;width:23px;height:23px;vertical-align:middle;margin-right:8px;color:var(--cr-secondary)}.amp-name{font:400 clamp(21px,3vw,27px)/1.65 var(--signature);margin:0}.title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .meta{color:var(--cr-muted);font-size:13px;margin:2px 0 8px}
 .connection{display:inline-flex;align-items:center;gap:6px;color:var(--cr-muted);font-size:12px}.connection:before{content:"";width:8px;height:8px;background:var(--cr-muted);border-radius:100%}.connection.online:before{background:var(--cr-success)}
 .amp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;align-items:start}
