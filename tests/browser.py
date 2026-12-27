@@ -24,7 +24,7 @@ except subprocess.CalledProcessError:
 with tarfile.open(fileobj=io.BytesIO(archive)) as tf:tf.extractall(baseline.name,filter="data")
 oldserver=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=baseline.name))
 threading.Thread(target=oldserver.serve_forever,daemon=True).start()
-def geometry(p):
+def toolbar_geometry(p):
     return p.locator(".savebar").evaluate("""e=>{const r=e.getBoundingClientRect(),bs=[...e.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return {width:r.width,height:r.height,buttons:bs.map(b=>({width:b.width,height:b.height})),bottom:r.bottom-Math.max(...bs.map(b=>b.bottom)),center:(bs[0].left+bs.at(-1).right)/2-(r.left+r.right)/2}}""")
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),args=["--no-sandbox"])
@@ -100,6 +100,12 @@ with sync_playwright() as pw:
         p.evaluate("pushState();pushState()")
         p.wait_for_timeout(650)
         expect(p.locator(".player-dialog")).to_be_visible()
+        if name=="desktop":
+            p.evaluate("""Object.assign(data.amplifiers[0].paired_player,{title:'Popup track',artwork_key:'popup-track',artwork_sources:['/api/media_player_proxy/media_player.fixture?cache=popup']});pushState()""")
+            expect(p.locator(".player-dialog .signature").first).to_contain_text("Popup track")
+            expect(p.locator(".player-dialog .media-art")).to_have_attribute("src",__import__('re').compile("cache=popup"))
+            expect(p.locator(".secondary-player .media-art")).to_have_attribute("src",__import__('re').compile("cache=popup"))
+            p.evaluate("data.amplifiers[0].paired_player.title='Example track';pushState()")
         p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-popup.jpg"),type="jpeg",quality=84)
         p.locator(".player-dialog").get_by_role("button",name="Close",exact=True).click()
         expect(p.locator(".player-dialog")).not_to_be_visible()
@@ -243,7 +249,7 @@ with sync_playwright() as pw:
         previous.goto(f"http://127.0.0.1:{oldserver.server_port}/tests/demo.html?theme={theme}")
         previous.locator('button[data-action="settings"]').first.click()
         previous.get_by_role("heading",name="Amplifier Manager",exact=True).wait_for()
-        old=geometry(previous);new=geometry(p)
+        old=toolbar_geometry(previous);new=toolbar_geometry(p)
         print(name,"toolbar baseline/current",json.dumps({"before":old,"after":new}))
         assert all(32<=v["height"]<=36 for v in new["buttons"]),new
         assert sum(v["width"] for v in new["buttons"])<new["width"]*.85 and abs(new["center"])<2,new

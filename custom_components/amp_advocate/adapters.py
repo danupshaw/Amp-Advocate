@@ -223,7 +223,7 @@ class FabAdapter(Adapter):
         if signature!=self.context_signature:
             prior=self.context_signature
             # Global monitor/limit are independent of listening mode/source. Drop on power/connection change.
-            global_values={k:v for k,v in self.values.items() if k in ("monitor","hardware_limit")} if prior and signature and prior[0]==signature[0] else {}
+            global_values={k:v for k,v in self.values.items() if k in ("monitor","hardware_limit")} if prior and signature and prior[0] not in (*UNKNOWN,"off","standby") and signature[0] not in (*UNKNOWN,"off","standby") else {}
             self.context_signature=signature;self.values.clear();self.values.update(global_values);self.blocks.clear();self.block_at.clear();self.setup_docs.clear();self.setup_at.clear();self.eq_choices={}
         online=bool(main and main.state not in UNKNOWN and main.state not in ("off","standby"))
         connected=bool(self.receiver and getattr(self.receiver,"telnet_healthy",False) and online)
@@ -325,6 +325,7 @@ class FabAdapter(Adapter):
                 try:
                     value=await self.ask(s)
                     self.refresh_report["responded" if value is not None else "optional_missing"].append(s.key)
+                    if value is None:self.refresh_report["errors"].append({"operation":s.key,"error":"No response","timestamp":time.time(),"retry":"on explicit refresh"})
                 except Exception as exc:
                     self.refresh_report["optional_missing"].append(s.key);self.refresh_report["errors"].append({"operation":s.key,"error":type(exc).__name__,"timestamp":time.time(),"retry":"on explicit refresh"})
                     if not getattr(receiver,"telnet_healthy",False):break

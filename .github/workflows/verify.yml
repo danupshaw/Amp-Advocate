@@ -36,6 +36,22 @@ jobs:
           name: panel-screenshots
           path: docs/screenshots/
           if-no-files-found: warn
+  webkit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install playwright
+      - run: playwright install --with-deps webkit
+      - run: python tests/browser_webkit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webkit-rendered-evidence
+          path: docs/screenshots/v0.4.0/
+          if-no-files-found: warn
   ha-lifecycle:
     runs-on: ubuntu-latest
     strategy:
@@ -63,7 +79,7 @@ jobs:
   owner-release-v040:
     # One-time owner-authorized release, not a standing publish-on-push policy.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danupshaw/Amp-Advocate' && github.event.head_commit.message == 'Release v0.4.0 for owner testing'
-    needs: [offline, browser, ha-lifecycle]
+    needs: [offline, browser, webkit, ha-lifecycle]
     runs-on: ubuntu-latest
     permissions:
       contents: write
