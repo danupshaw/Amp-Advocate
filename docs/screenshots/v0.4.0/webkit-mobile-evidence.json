@@ -1,0 +1,66 @@
+{
+  "engine": "Linux WebKit; not iOS",
+  "animation": [
+    {
+      "same": true,
+      "time": 4127,
+      "transform": "matrix(0.542442, 0.840094, -0.840094, 0.542442, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "same": true,
+      "time": 8485,
+      "transform": "matrix(-0.785317, -0.619094, 0.619094, -0.785317, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "same": true,
+      "time": 12598,
+      "transform": "matrix(-0.015707, -0.999877, 0.999877, -0.015707, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "same": true,
+      "time": 16712,
+      "transform": "matrix(0.770513, -0.637424, 0.637424, 0.770513, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "same": true,
+      "time": 20825,
+      "transform": "matrix(0.980785, 0.19509, -0.19509, 0.980785, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "w": 16,
+      "h": 16
+    }
+  ],
+  "toolbar": {
+    "width": 390,
+    "height": 45,
+    "buttons": [
+      {
+        "width": 126.8125,
+        "height": 34
+      },
+      {
+        "width": 133.625,
+        "height": 34
+      }
+    ],
+    "bottom": 2,
+    "center": 0
+  }
+}

@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;}amp-advocate-panel{height:100dvh}</style></head><body><amp-advocate-panel></amp-advocate-panel><script type="module">
+<!doctype html><html><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;}amp-advocate-panel{height:100dvh}</style></head><body><amp-advocate-panel></amp-advocate-panel><script type="module">
 import "../custom_components/amp_advocate/frontend/panel.js";
 const c=(id,label,kind,value,more={})=>({id,label,kind,value,pages:["Overview"],writable:true,status:"available",options:[],minimum:null,maximum:null,step:null,unit:"",risk:"routine",verification:"not tested",zone:"Main",transport:"HA entity",...more});
 const amp={id:"demo-avr",name:"Demo Receiver",manufacturer:"Denon",model:"AV receiver",adapter:"denon",available:true,pages:["Overview","Sound","Equalization","Speakers","Zones","Video","Remote","Amplifier settings"],default_page:"Overview",eq_channels:{0:"Front L",1:"Front R"},eq_channel:0,capabilities:[

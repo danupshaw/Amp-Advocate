@@ -46,6 +46,10 @@ For Denon/Marantz, install and configure TheFab21 separately first. The suppleme
 
 Use the tagged release, not a branch or commit, for normal Marketplace updates. The owner-testing release is installable but live hardware and installed-version verification remain open.
 
+## Upgrade from v0.3.0
+
+Install the regular v0.4.0 release from the existing custom Marketplace repository, then restart Home Assistant. Existing profiles, device associations, secondary players and explicitly configured volume limits remain unchanged. No migration or hardware commands are required.
+
 ## Upgrade from v0.2.0
 
 Back up local configuration, install the numbered update and restart Home Assistant. Existing amplifier profiles, exact media-player associations, limits and preferences are retained. The old paired-player selector has moved into Settings → the selected amplifier → Secondary media player. Select None to remove the card; choose a specific integration entity to change it. Save normally. Appearance is Classic by default; choose an artwork style per amplifier. No device commands are sent on upgrade.
@@ -53,6 +57,16 @@ Back up local configuration, install the numbered update and restart Home Assist
 ## Upgrade from v0.1.0
 
 Back up local settings before updating. Select the numbered update in Marketplace, install it, and restart Home Assistant when prompted. Existing bindings and explicit volume ceilings are preserved; legacy Inputs/Sources preferences map to Overview and Diagnostics maps to Amplifier settings. A recognized MC331 with an empty mapping receives its firmware-backed controls on startup. If a manually mapped device already has controls, its entry is preserved. A legacy 65% value may be intentional, so review it in Settings instead of silently replacing it. Pairing defaults to None.
+
+## Rendered screenshots (v0.4.0)
+
+Actual browser-rendered panel using fictional devices. The [verification report](docs/v0.4.0-verification.md) records geometry, test runs and animation evidence.
+
+| Desktop · light | Mobile · dark |
+|---|---|
+| [Integrated Overview](docs/screenshots/v0.4.0/desktop.jpg) | [Compact player](docs/screenshots/v0.4.0/mobile-secondary.jpg) · [Expanded popup](docs/screenshots/v0.4.0/mobile-popup.jpg) |
+| [Measured toolbar geometry](docs/screenshots/v0.4.0/desktop-geometry.json) | [Remote](docs/screenshots/v0.4.0/mobile-remote.jpg) · [Save toolbar](docs/screenshots/v0.4.0/mobile-settings.jpg) |
+| [Rendered verification artifact](https://github.com/danupshaw/Amp-Advocate/actions/runs/52169354750) | [WebKit animation measurements](docs/screenshots/v0.4.0/webkit-mobile-evidence.json) |
 
 ## Previous rendered screenshots (v0.3.0)
 

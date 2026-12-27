@@ -74,7 +74,7 @@ with sync_playwright() as pw:
         p.evaluate("Object.assign(data.amplifiers[0].paired_player,{state:'off',source:null,title:'Old track',artist:'Old artist',volume:null,caps:['on']});pushState()")
         expect(card).to_have_class(__import__('re').compile("inactive-player"))
         assert "Old track" not in card.inner_text() and "TV Audio" not in card.inner_text() and "Volume unknown" not in card.inner_text()
-        p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-inactive.jpg"),type="jpeg")
+        card.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-inactive.jpg"),type="jpeg")
         p.evaluate("Object.assign(data.amplifiers[0].paired_player,{state:'paused',title:'Example track',artist:'Example artist',volume:.42,caps:['play','pause','next','previous','volume','mute','seek','shuffle','repeat']});pushState()")
         expect(card).to_contain_text("Example track")
         if name=="desktop":
@@ -111,6 +111,7 @@ with sync_playwright() as pw:
         expect(p.locator(".player-dialog")).not_to_be_visible()
         expect(p.locator(".save-toast")).not_to_be_visible(timeout=6000)
         p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-secondary.jpg"),type="jpeg",quality=84)
+        card.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-compact-detail.jpg"),type="jpeg",quality=84)
         p.locator('button[data-action="settings"]').first.click()
         secondary.select_option("")
         p.locator('button[data-action="save"]').click()
