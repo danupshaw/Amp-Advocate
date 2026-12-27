@@ -55,13 +55,13 @@ Back up local settings before updating. Select the numbered update in Marketplac
 
 ## Screenshots
 
-Browser verification captures from the v0.3.0 CI run are available as the panel-screenshots artifact on the release commit’s Actions run. Historical v0.2.0 captures below are from the packaged panel with fictional profiles (not live hardware):
+Actual v0.3.0 Chromium captures from the packaged panel with fictional profiles, not live hardware:
 
 | Desktop · light | Mobile · dark |
 |---|---|
-| [Overview](docs/screenshots/v0.2.0/desktop.jpg) | [Overview](docs/screenshots/v0.2.0/mobile.jpg) |
-| [Graphic EQ](docs/screenshots/v0.2.0/desktop-eq.jpg) | [Graphic EQ](docs/screenshots/v0.2.0/mobile-eq.jpg) |
-| [MQTT profile editor](docs/screenshots/v0.2.0/desktop-settings.jpg) | [MQTT profile editor](docs/screenshots/v0.2.0/mobile-settings.jpg) |
+| [Integrated Overview](docs/screenshots/v0.3.0/desktop.jpg) | [Integrated Overview](docs/screenshots/v0.3.0/mobile.jpg) |
+| [Crescendo component comparison](docs/screenshots/v0.3.0/desktop-crescendo-comparison.jpg) | [Crescendo component comparison](docs/screenshots/v0.3.0/mobile-crescendo-comparison.jpg) |
+| [Full desktop and mobile test artifact](https://github.com/danupshaw/Amp-Advocate/actions/runs/52160343710) | [Secondary card](docs/screenshots/v0.3.0/mobile-secondary.jpg) · [Expanded player](docs/screenshots/v0.3.0/mobile-popup.jpg) · [Settings toolbar](docs/screenshots/v0.3.0/mobile-settings.jpg) |
 
 ## Documentation
 
@@ -70,7 +70,8 @@ Browser verification captures from the v0.3.0 CI run are available as the panel-
 - [Adapter development](docs/adapters.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Security](SECURITY.md)
-- [Release readiness](docs/release-readiness-v0.2.0.md)
+- [v0.3.0 design and verification](docs/v0.3.0-verification.md)
+- [Previous release readiness](docs/release-readiness-v0.2.0.md)
 - [MC331 profile and future firmware metadata](docs/amplifier-profiles.md)
 - [AURO, HDMI and verification evidence](docs/v0.2.0-verification.md)
 - [Tooltip coverage](docs/tooltip-audit.md)
