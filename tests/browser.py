@@ -118,7 +118,8 @@ with sync_playwright() as pw:
         p.evaluate("window.failSave=false")
         p.locator('button[data-action="save"]').click()
         p.get_by_text("Settings saved.",exact=True).wait_for()
-        assert p.locator(".savebar").evaluate("e=>{const r=e.getBoundingClientRect();return Math.abs(r.bottom-e.getRootNode().querySelector('.shell').getBoundingClientRect().bottom)<2}")
+        geometry=p.locator(".savebar").evaluate("e=>{const r=e.getBoundingClientRect(),shell=e.getRootNode().querySelector('.shell');return {toolbar:r.bottom,shell:shell.getBoundingClientRect().bottom,padding:getComputedStyle(shell).paddingBottom}}")
+        assert abs(geometry["toolbar"]-geometry["shell"])<2,geometry
         p.locator('button[data-action="settings"]').first.click()
         expect(p.locator(".overview-card")).to_be_visible()
         assert not errors,errors

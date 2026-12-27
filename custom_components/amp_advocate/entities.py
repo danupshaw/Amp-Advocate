@@ -60,7 +60,7 @@ def hardware_volume_limit(state):
     attrs=state.attributes if state else {}
     # HA media_player volume-level attributes are normalized to 0..1.
     v=attrs.get("max_volume_level")
-    return v*100 if type(v) in (int,float) and 0<v<=1 else 100
+    return v*100 if type(v) in (int,float) and 0<=v<=1 else 100
 
 def media_caps(e,state,zone,max_volume):
     a=state.attributes if state else {}; online=state is not None and state.state not in UNKNOWN; features=a.get("supported_features",0)

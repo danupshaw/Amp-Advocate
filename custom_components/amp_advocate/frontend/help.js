@@ -44,6 +44,27 @@ export const help={
 "subwoofer":"Enable or disable subwoofer output where the current configuration permits.",
 "front_ab":"Choose the configured front speaker output routing. Changes can switch which physical speakers play.",
 "monitor":"Select HDMI monitor 1, monitor 2, or automatic dual output if advertised by the receiver. A change can temporarily interrupt video.",
+"hardware_limit":"Receiver's own reported master volume ceiling, separate from the Amp Advocate maximum. The app reads it but does not change it.",
+"hdmi_control":"HDMI CEC enables power and input coordination with compatible connected devices. Switching it may interrupt audio or video.",
+"arc":"Allows television sound to return to the receiver over a compatible HDMI cable and port; requires applicable HDMI control configuration.",
+"tv_audio_switch":"Automatically switches receiver input to TV Audio when compatible television control requests it.",
+"passthrough":"Pass selected HDMI video through the receiver during standby; availability depends on HDMI setup.",
+"passthrough_source":"Select which HDMI source is passed to the television during receiver standby.",
+"power_off":"Set when turning off an HDMI-connected television also requests receiver standby.",
+"power_save":"Allows HDMI link behavior to save power when the television is off.",
+"smart_menu":"Enables supported television on-screen receiver menu integration.",
+"rc_select":"Determine whether source buttons also turn the receiver on, or only select the source.",
+"osd_volume":"Choose the receiver's on-screen volume display position or turn it off.",
+"osd_info":"Enable or disable information shown on the connected display.",
+"osd_playing":"Choose how long the receiver displays now-playing information.",
+"eco_mode":"Reduces receiver power consumption; Auto adjusts according to operation and output conditions.",
+"bt_output_mode":"Choose whether Bluetooth audio output uses headphones alone or headphones plus speakers; changes routing.",
+"bt_transmitter":"Enable or disable the receiver's Bluetooth headphone transmitter.",
+"video_signal":"Reported outgoing video signal resolution and format.",
+"video_input":"Reported incoming video signal.",
+"hdr":"Reported HDR video format, if available.",
+"allm":"Reported HDMI Auto Low Latency Mode status.",
+"qft":"Reported HDMI Quick Frame Transport status.",
 "hdmi_audio":"Route HDMI sound to the receiver or television. A change can interrupt or reroute audible output.",
 "video_processing":"Choose receiver video processing optimized for the content or bypass where provided.",
 "lip_sync":"Automatically compensate for video processing delay with supported HDMI equipment.",
@@ -91,8 +112,8 @@ export const help={
 };
 export function capabilityHelp(c){
  const key=c.semantic||c.id.split(":").pop();
- return help[key]||help[c.id]||((c.group||"").includes("channel")?help.speaker:"")||
- ((c.id.startsWith("eq:"))?help.eq:"")||
+ return (c.evidence==="MC331 profile + HA state"?c.detail:"")||help[key]||help[c.id]||((c.group||"").includes("channel")?help.speaker:"")||
+ ((c.id.startsWith("speaker:"))?help.speaker:"")||((c.group||"")==="4K/8K signal formats"?"Choose the input-specific HDMI signal bandwidth. Use compatible source, cable and display; a change may interrupt video.":"")||((c.group||"")==="HDCP settings"?"Select copy-protection compatibility for this HDMI input; mismatched versions can prevent playback.":"")||((c.id.startsWith("eq:"))?help.eq:"")||
  ((c.id.startsWith("remote:"))?help.remote:"")||
  (c.detail&&!c.detail.startsWith("Home Assistant reported state")?c.detail:"")||
  (c.risk==="sensitive"&&c.consequence?c.consequence:"")||

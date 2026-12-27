@@ -211,5 +211,5 @@ def reported_source_rows(docs):
         zone=el.get("zone")
         if zone not in ("1","2","3"):continue
         names=[(s.findtext("Name") or "")[:80] for s in el.findall("Source")[:32]]
-        out.append(Capability("web:sources:"+zone,"Available sources",["Overview" if zone=="1" else "Zones"],"readout"," · ".join(x for x in names if x),status="available",zone={"1":"Main","2":"Zone2","3":"Zone3"}[zone],transport="Local setup API",evidence="receiver setup report"))
+        out.append(Capability("web:sources:"+zone,"Available sources",["Amplifier settings" if zone=="1" else "Zones"],"readout"," · ".join(x for x in names if x),status="available",zone={"1":"Main","2":"Zone2","3":"Zone3"}[zone],transport="Local setup API",evidence="receiver setup report"))
     return out

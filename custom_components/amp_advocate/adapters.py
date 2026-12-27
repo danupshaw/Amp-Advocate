@@ -80,9 +80,10 @@ class EntityAdapter(Adapter):
                 # Explicitly configured controls with non-percent ranges cannot use a guessed limit.
                 if c.minimum==0 and c.maximum==100 and ("volume"==semantic or "volume"==row["label"].casefold() or c.unit=="%"):c.maximum=min(c.maximum,self.config["volume_limit"])
                 else: c.risk="sensitive";c.consequence="Changes the amplifier output level; verify its safe range."
-            c.semantic=semantic or ("volume" if c.kind=="number" and row["label"].casefold() in ("volume","master volume") else "source" if c.kind=="select" and row["label"].casefold() in ("source","input source") else "")
+            c.semantic=semantic or ("volume" if c.kind=="number" and row["label"].casefold() in ("volume","master volume","amp volume") else "source" if c.kind=="select" and row["label"].casefold() in ("source","input source") else row["label"].casefold() if c.kind=="toggle" and row["label"].casefold() in ("power","mute") else "")
+            if c.semantic in ("source","power","volume","mute") and "Overview" in c.pages and "Remote" not in c.pages:c.pages.append("Remote")
             if mc and semantic:
-                c.detail=row["consequence"]
+                c.detail=row["consequence"];c.evidence="MC331 profile + HA state"
                 if semantic in ("power","volume","mute","source","next_input","mode_correction") and (not confidence or confidence.state!="on"):
                     c.writable=False;c.detail="Controller remote controls disabled or confidence unavailable."
                 verified_power=state_value("power_evidence")
@@ -238,11 +239,11 @@ class FabAdapter(Adapter):
                     c.writable=c.writable and self.config["volume_limit"]==100
                     c.detail="Recall only; saved source, sound mode and possibly volume may change. Disabled when an application limit below 100% is set."
                 if s.key in ("auro_preset","auro_strength","auro_mode"):
-                    signal=" ".join(str(x.value) for x in result if x.semantic in ("audio_format","input_signal")).upper()
+                    signal=" ".join(str(x.value) for x in result if x.semantic=="audio_format" and x.value not in UNKNOWN).upper()
                     # Explicit native AURO signal required for native decoding mode;
                     # preset/strength are upmix controls, not native-height decoding.
                     if s.key=="auro_mode" and ("AURO" not in signal or "SURROUND" in mode.upper()):c.writable=False
-                    if s.key!="auro_mode" and "AURO" in signal:c.writable=False
+                    if s.key!="auro_mode" and (not signal or "AURO" in signal):c.writable=False
                 result.append(c)
                 if s.key=="input_mode":
                     result.append(Capability("input_detected","Reported audio input mode",["Overview"],"readout",value,status=c.status,transport=c.transport,evidence=c.evidence,detail="ARC/eARC indicates the receiver’s reported connection, not a separate source."))
@@ -310,7 +311,7 @@ class FabAdapter(Adapter):
             _,main,mode=self.native_caps()
             if not main or main.state in (*UNKNOWN,"off","standby"):return
             for s in protocol.SPECS:
-                if page not in (None,"Amplifier settings","Overview") and s.page!=page:continue
+                if page not in (None,"Amplifier settings") and s.page!=page and not (page=="Remote" and s.key=="monitor") and not (page=="Overview" and s.key=="hardware_limit"):continue
                 if s.zone!="Main" and not any(c.zone==s.zone for c in self.native_caps()[0]):continue
                 if s.context and not any(x in mode.upper() for x in s.context):continue
                 if s.xml not in self.advertised and s.key not in {"input_mode","dimmer","center_spread","neural","virtualizer","cinema_eq","loudness","lfc","monitor","hdmi_audio","quick_recall","hardware_limit"}:continue
@@ -323,7 +324,7 @@ class FabAdapter(Adapter):
                 await asyncio.sleep(.12)
             # bounded multiline read-only reports, only on explicit refresh
             for key,(_,block_page,query,_) in protocol.BLOCKS.items():
-                if page not in (None,"Amplifier settings","Overview",block_page):continue
+                if page not in (None,"Amplifier settings",block_page):continue
                 if self.receiver is not receiver:break
                 try:await self.ask_block(key)
                 except Exception:break
@@ -367,7 +368,7 @@ class FabAdapter(Adapter):
     async def setup_refresh(self,page,channel=None):
         groups={"Video":[("video",i) for i in (1,3,4,7,11,14)],"Equalization":[("audio",i) for i in (1,9,10)],
                 "Speakers":[("speakers",i) for i in (1,4,6,15,17)],"Overview":[("globals",7)],
-                "Amplifier settings":[("general",12)]}
+                "Amplifier settings":[("general",12),("globals",7)]}
         for section,index in groups.get(page,[]):
             try:
                 if (section,index)==("audio",10):

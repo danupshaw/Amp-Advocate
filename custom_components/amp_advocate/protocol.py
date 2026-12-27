@@ -69,8 +69,8 @@ BLOCKS={"speaker_distances":("Speaker distances","Speakers","SSSDE ?","SSSDE"),
         "crossovers":("Crossovers","Speakers","SSCFR ?","SSCFR"),
         "calibration":("Calibration levels","Speakers","SSLEV ?","SSLEV"),
         "speaker_config":("Speaker configuration","Speakers","SSSPC ?","SSSPC"),
-        "input_names":("Input names","Overview","SSFUN ?","SSFUN"),
-        "input_visibility":("Input visibility","Overview","SSSOD ?","SSSOD"),
+        "input_names":("Input names","Amplifier settings","SSFUN ?","SSFUN"),
+        "input_visibility":("Input visibility","Amplifier settings","SSSOD ?","SSSOD"),
         "sample_rate":("Sample rate","Amplifier settings","SSINFAISFSV ?","SSINFAISFSV"),
         "input_format":("Input channel format","Amplifier settings","SSINFAISFOR ?","SSINFAISFOR")}
 

@@ -66,6 +66,8 @@ button.selected:not(.icon){color:var(--cr-text);background:var(--cr-surface);bor
 `;
 export const RELEASE_020_CSS=`
 /* Owner-approved compact rounded rectangle variation of shared control theme. */
+/* Match the specificity of inherited Crescendo host padding. Safe areas belong to header and toolbar, not the shell. */
+.shell:not(.external-shell){padding:0;overflow:hidden;}
 button:not(.icon):not(.info-button){border-radius:8px;padding:4px 12px;min-height:30px}
 .amp-nav{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .amp-nav>button{grid-column:1/-1;width:100%;justify-self:stretch}
