@@ -156,7 +156,7 @@ button[aria-busy="true"]>svg,button[aria-busy="true"]>:not(.pending-spinner){vis
 @keyframes amp-pending-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.pending-spinner{animation:none;border-style:dashed}}
 input[aria-busy="true"],select[aria-busy="true"]{outline:1px solid var(--cr-accent);outline-offset:1px;cursor:progress}
-.refresh-health{position:sticky;top:0;z-index:2;line-height:1.2;font-size:12px;color:var(--cr-muted);background:var(--cr-surface);padding:4px;border-radius:6px}
+.refresh-health{position:absolute;z-index:14;bottom:calc(50px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:92%;width:max-content;pointer-events:none;line-height:1.2;font-size:12px;color:var(--cr-muted);background:var(--cr-surface);padding:4px;border-radius:6px}
 .refresh-health[hidden]{display:none}
 .player.inactive-player{--card-line:var(--cr-line);background:var(--cr-surface);box-shadow:none;color:var(--cr-text)}
 .player.inactive-player .backdrop{display:none}

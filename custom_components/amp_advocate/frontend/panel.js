@@ -79,7 +79,7 @@ class AmpAdvocate extends HTMLElement {
   this.resize=new ResizeObserver(()=>{if(this.data)this.navHost.update(this.data.navigation,this._hass,this.clientWidth)});this.resize.observe(this);
   this.render();if(this._hass)this.load();
  }
- disconnectedCallback(){window.removeEventListener("beforeunload",this.beforeUnload);this.finishConfirmation?.(false);clearTimeout(this.saveTimer);clearTimeout(this.commandTimer);clearInterval(this.playClock);this.playClock=null;this._connected=false;this.unsubscribe?.();this.unsubscribe=null;this.resize?.disconnect();this.navHost?.disconnect();clearTimeout(this.timer);clearInterval(this.periodic);this.periodic=null;this.artworkLoader.clear()}
+ disconnectedCallback(){window.removeEventListener("beforeunload",this.beforeUnload);this.finishConfirmation?.(false);clearTimeout(this.saveTimer);clearTimeout(this.commandTimer);clearInterval(this.playClock);this.playClock=null;this._connected=false;this.unsubscribe?.();this.unsubscribe=null;this.resize?.disconnect();this.navHost?.disconnect();clearTimeout(this.timer);this.timer=null;clearInterval(this.periodic);this.periodic=null;this.artworkLoader.clear()}
  async req(op,payload={}){return this._hass.callWS({type:"amp_advocate/request",op,payload})}
  async load(){if(this.loading)return;this.loading=true;try{this.data=await this.req("snapshot");this.snapshotAt=Date.now();if(!this._connected)return;this.render();if(!this.playClock)this.playClock=setInterval(()=>this.updateProgress(),1000);if(!this.unsubscribe&&this._hass.connection?.subscribeMessage){this.unsubscribe=await this._hass.connection.subscribeMessage(()=>this.queue(),{type:"amp_advocate/subscribe"});if(!this._connected){this.unsubscribe();this.unsubscribe=null}}if(!this.periodic)this.periodic=setInterval(()=>this.queue(),5000)}catch(e){this.show(e.message||"Could not connect to Amp Advocate.")}finally{this.loading=false}}
  queue(){if(!this._connected)return;if(this.pulling){this.refreshQueued=true;return}if(this.timer)return;this.timer=setTimeout(()=>{this.timer=null;this.pull()},Math.max(250,this.retryAt-Date.now()))}
@@ -189,7 +189,7 @@ class AmpAdvocate extends HTMLElement {
  openMedia(aid){
   if(this.dialog.open||this.mediaDialog.open)return;
   const a=this.data?.amplifiers.find(x=>x.id===aid);if(!a||!modelFor(a,"secondary"))return;
-  this.mediaModal=aid;this.mediaScroll=this.scroll.scrollTop;this.renderMedia();this.mediaDialog.showModal();this.scroll.classList.add("modal-locked");setupMediaArt(this.root,this.palettes,this.artworkLoader);this.applyPending();
+  this.mediaModal=aid;this.mediaScroll=this.scroll.scrollTop;this.renderMedia();this.mediaDialog.showModal();this.showCommandToast();this.scroll.classList.add("modal-locked");setupMediaArt(this.root,this.palettes,this.artworkLoader);this.applyPending();
  }
  closeMedia(){
   const y=this.mediaScroll;this.mediaModal=null;if(this.mediaDialog.open)this.mediaDialog.close();this.scroll.classList.remove("modal-locked");if(Number.isFinite(y))this.scroll.scrollTop=y;this.queue()
@@ -361,7 +361,7 @@ class AmpAdvocate extends HTMLElement {
  }
  async change(e){
   const t=e.target,action=t.dataset.action;
-  if(action==="eq-channel"){if(this.pending)return;this.pending=true;this.applyPending();try{this.data=await this.req("refresh",{amp:this.amp().id,page:"Equalization",channel:Number(t.value)});this.show("")}catch(e){this.show(e.message)}finally{this.pending=false;this.render()}return}
+  if(action==="eq-channel"){if(this.pending)return;this.pending=true;this.applyPending();try{this.data=await this.req("refresh",{amp:this.amp().id,page:"Equalization",channel:Number(t.value)})}catch(e){this.notifyCommand("Equalizer refresh failed. Try again.",true)}finally{this.pending=false;this.render()}return}
   if(action==="cap"){this.editing=false;this.activeSlider=null;if(t.value===""){this.render();return}await this.command(t.dataset.cap,t.type==="range"||t.type==="number"?Number(t.value):t.value,t.dataset.amp);return}
   if(action==="media-range"){this.activeSlider=null;this.editing=false;await this.mediaCommand(t.dataset.amp,t.dataset.mediaTarget,t.dataset.mediaKey,Number(t.value));return}
   if(action==="amp"||action==="page"){const value=t.value;await this.leave(()=>{if(action==="amp")this.ui.amp=value;else this.ui.pages[this.ui.amp]=value});return}

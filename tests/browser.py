@@ -78,8 +78,9 @@ with sync_playwright() as pw:
             p.route("**/api/media_player_proxy/**",lambda route:route.fulfill(status=403,body="expired") if "cache=expired" in route.request.url else route.fulfill(status=200,content_type="image/png",body=image.read_bytes()))
             p.route("https://art.example.org/**",lambda route:route.fulfill(status=200,content_type="image/png",body=image.read_bytes()))
             p.evaluate("""Object.assign(data.amplifiers[0].paired_player,{artwork_key:'track-one',artwork_sources:['/api/media_player_proxy/media_player.fixture?cache=expired','https://art.example.org/test.png']});pushState()""")
+            expect(card.locator(".media-art")).to_have_attribute("data-artwork-key","track-one")
+            expect(card.locator(".media-art")).to_have_attribute("src","https://art.example.org/test.png",timeout=8000)
             expect(card.locator(".media-art")).to_have_class(__import__('re').compile("ready"),timeout=8000)
-            assert card.locator(".media-art").get_attribute("src")=="https://art.example.org/test.png"
             p.evaluate("""Object.assign(data.amplifiers[0].paired_player,{artwork_key:'track-two',title:'New track',artwork_sources:['/api/media_player_proxy/media_player.fixture?cache=changed','https://art.example.org/test.png']});pushState()""")
             expect(card).to_contain_text("New track")
             expect(card.locator(".media-art")).to_have_attribute("src",__import__('re').compile("cache=changed"))
@@ -126,7 +127,7 @@ with sync_playwright() as pw:
         p.locator('button[data-action="menu"]').click()
         p.locator('button[data-action="menu-amp"][data-id="demo-mqtt"]').click()
         p.locator(".amp-name").filter(has_text="Demo Tube Amplifier").wait_for()
-        if name=="desktop":
+        if name in ("desktop","mobile"):
             power=p.locator('.primary-player button[data-cap="power"]')
             p.evaluate("window.deferCommand=true")
             power.click()
@@ -142,6 +143,9 @@ with sync_playwright() as pw:
                 now=spinner.evaluate("e=>({same:e===window.originalSpinner,time:e.getAnimations()[0].currentTime,transform:getComputedStyle(e).transform,w:e.offsetWidth,h:e.offsetHeight})")
                 assert now["same"] and now["time"]>prior["time"] and now["w"]==now["h"]==16,now
                 assert power.bounding_box()==bounds
+                center=spinner.evaluate("""e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return {dx:Math.abs(a.x+a.width/2-b.x-b.width/2),dy:Math.abs(a.y+a.height/2-b.y-b.height/2),inside:a.left>=b.left&&a.right<=b.right&&a.top>=b.top&&a.bottom<=b.bottom}}""")
+                assert center["dx"]<1 and center["dy"]<1 and center["inside"],center
+                assert now["transform"]!=prior["transform"],(now,prior)
                 if idx in (0,2,4):p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-spinner-{idx}.jpg"),type="jpeg")
                 prior=now
             print("rendered spinner uninterrupted for >20s",now)
@@ -162,6 +166,11 @@ with sync_playwright() as pw:
             expect(power).to_have_attribute("aria-label","Power off")
             p.evaluate("data.amplifiers[1].capabilities[0].value=false;pushState()")
             expect(power).to_have_attribute("aria-label","Power on")
+            p.evaluate("window.deferCommand=true")
+            power.click();expect(power.locator(".pending-spinner")).to_have_count(1)
+            p.evaluate("window.completeCommand('reject');window.deferCommand=false")
+            expect(p.locator(".command-toast").first).to_contain_text("Simulated command failure")
+            expect(power.locator(".pending-spinner")).to_have_count(0)
             p.evaluate("calls.length=0")
         p.locator('select[data-action="amp"]').select_option("demo-avr")
         p.locator(".amp-name").filter(has_text="Demo Receiver").wait_for()
