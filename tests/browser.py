@@ -1,0 +1,48 @@
+"""Browser test of packaged static panel with mock HA websocket."""
+import functools
+import os
+import http.server
+import threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1]
+handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root))
+server=http.server.ThreadingHTTPServer(("127.0.0.1",0),handler)
+threading.Thread(target=server.serve_forever,daemon=True).start()
+url=f"http://127.0.0.1:{server.server_port}/tests/demo.html"
+(root/"docs/screenshots").mkdir(exist_ok=True)
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),args=["--no-sandbox"])
+    for name,w,h,theme in [("desktop",1280,850,"light"),("mobile",390,844,"dark")]:
+        p=b.new_page(viewport={"width":w,"height":h},device_scale_factor=1)
+        errors=[];p.on("pageerror",lambda e:errors.append(str(e)))
+        p.goto(url+"?theme="+theme)
+        p.locator("amp-advocate-panel").get_by_text("Demo Receiver",exact=True).last.wait_for()
+        p.wait_for_timeout(400)
+        p.screenshot(path=str(root/f"docs/screenshots/{name}.png"))
+        assert p.locator("amp-advocate-panel").evaluate("(e)=>{let s=e.shadowRoot.querySelector('.amp-scroll'); return s.scrollWidth<=s.clientWidth+1}")
+        for page in ["Sound","Equalization","Speakers","Zones","Inputs","Video","Remote","Diagnostics","Amplifier settings","Overview"]:
+            p.locator('select[data-action="page"]').select_option(page)
+        assert p.evaluate("calls.filter(x=>x.op==='command').length")==0
+        p.locator('select[data-action="amp"]').select_option("demo-mqtt")
+        assert p.locator("amp-advocate-panel").get_by_text("Demo Tube Amplifier",exact=True).last.is_visible()
+        p.locator('select[data-action="amp"]').select_option("demo-avr")
+        p.locator('select[data-cap="input_mode"]').select_option("Digital")
+        p.locator("dialog").get_by_role("button",name="Cancel").click()
+        assert p.evaluate("calls.filter(x=>x.op==='command').length")==0
+        p.locator('select[data-cap="input_mode"]').select_option("Digital")
+        p.locator("dialog").get_by_role("button",name="Confirm").click()
+        p.get_by_text("matching reported state (mock)",exact=True).first.wait_for()
+        assert p.evaluate("calls.filter(x=>x.op==='command').length")==1
+        p.locator('button[data-action="settings"]').first.click()
+        p.get_by_text("Amplifier Manager",exact=True).wait_for()
+        p.locator('button[data-action="add-mqtt"]').click()
+        p.get_by_text("Custom amplifier · MQTT profile",exact=True).wait_for()
+        p.locator('button[data-action="save"]').click()
+        p.get_by_text("Settings saved.",exact=True).wait_for()
+        assert not errors,errors
+        padding=p.locator('button[data-action="save"]').evaluate("e=>({top:getComputedStyle(e).paddingTop,bottom:getComputedStyle(e).paddingBottom,height:e.getBoundingClientRect().height,radius:getComputedStyle(e).borderRadius})")
+        print(name,padding,"navigation, isolation, confirmation, settings OK")
+        p.close()
+    b.close()
+server.shutdown()

@@ -1,2 +1,41 @@
-# Amp-Advocate
-A bad coated front dashboard, and companion integration for Denon receivers and custom MQTT amps
+# Amp Advocate
+
+<img src="custom_components/amp_advocate/brand/icon.png" width="128" alt="Amp Advocate fox">
+
+**Your amplifier control center.**
+
+Amp Advocate is a local Home Assistant custom integration for managing individual amplifiers and AV receivers through one capability-aware application. It is not a media player replacement or a whole-home music controller.
+
+> **v0.1.0 development candidate:** not yet a verified Marketplace release. See [release readiness](docs/release-readiness.md) before installing or controlling real equipment.
+
+## Features
+
+- Separate amplifier selection and per-amplifier pages, with saved navigation and responsive light/dark appearance.
+- Denon and Marantz discovery via the existing [TheFab21 integration](https://github.com/TheFab21/ha-denon-marantz-avr); no duplicate media players or Telnet connections.
+- Explicit enrollment of MQTT-discovered devices and declarative plain-text/JSON topic profiles using Home Assistant MQTT.
+- Entity-backed controls, contextual capability detection, bounded supplemental receiver queries, state readback and sensitive-operation confirmations.
+- Local configuration backups, portable schema exports and sanitized diagnostic exports.
+
+The [capability matrix](docs/capabilities.md) differentiates implemented, conditional, read-only and outstanding capabilities. A reported capability is not a guarantee that a particular model supports writing it.
+
+## Installation
+
+Requires Home Assistant 2025.12 or newer. Administrator access is required. For development testing only, copy `custom_components/amp_advocate` to your Home Assistant configuration directory, restart Home Assistant, then add Amp Advocate under **Settings → Devices & services → Add integration**. Open its sidebar panel and use **Settings → Amplifier Manager** to explicitly enroll a compatible device. No amplifier is energized during startup or discovery.
+
+For Denon/Marantz, install and configure TheFab21 separately first. The supplemental shared receiver bridge targets its reviewed 1.12.0 runtime contract; other versions fall back to entity-backed controls. MQTT-only installations do not require TheFab21. For raw topic profiles, configure HA MQTT before adding a profile.
+
+Do not add this development branch to HACS as a stable release. Marketplace installation instructions will be finalized after release verification.
+
+## Documentation
+
+- [Capability matrix](docs/capabilities.md)
+- [MQTT profiles](docs/mqtt-profiles.md)
+- [Adapter development](docs/adapters.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Security](SECURITY.md)
+- [Release readiness](docs/release-readiness.md)
+- [Changelog](CHANGELOG.md)
+
+## Credits and license
+
+MIT. Thanks to TheFab21, the denonavr maintainers, LaserGuruGuy's protocol research, Crescendo's visual design, Lucide and the Playwrite font project. See [third-party notices](NOTICE.md). Amp Advocate is an independent project, not endorsed by amplifier manufacturers or Home Assistant.
