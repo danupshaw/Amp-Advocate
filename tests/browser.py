@@ -45,6 +45,11 @@ with sync_playwright() as pw:
         p.locator('button[data-action="settings"]').first.click()
         expect(p.locator(".secondary-player")).to_contain_text("Example track")
         assert p.locator(".overview-card + .secondary-player").count()==1
+        sv=p.locator('.secondary-player input[data-media-key="volume"]')
+        sv.evaluate("(e)=>{e.value=31;e.dispatchEvent(new Event('change',{bubbles:true,composed:true}))}")
+        expect(p.locator(".secondary-player .pct")).to_have_text("31%")
+        assert p.evaluate("data.amplifiers[0].capabilities.find(c=>c.id==='main:volume').value")==43
+        assert p.evaluate("calls.filter(x=>x.op==='playback').at(-1).payload.target")=="secondary"
         p.locator(".secondary-player button[data-action=media-open]").last.click()
         expect(p.locator(".player-dialog")).to_be_visible()
         p.evaluate("pushState();pushState()")
@@ -53,6 +58,7 @@ with sync_playwright() as pw:
         p.screenshot(path=str(root/f"docs/screenshots/v0.3.0/{name}-popup.jpg"),type="jpeg",quality=84)
         p.locator(".player-dialog").get_by_role("button",name="Close",exact=True).click()
         expect(p.locator(".player-dialog")).not_to_be_visible()
+        expect(p.locator(".save-toast")).not_to_be_visible(timeout=6000)
         p.screenshot(path=str(root/f"docs/screenshots/v0.3.0/{name}-secondary.jpg"),type="jpeg",quality=84)
         p.locator('button[data-action="settings"]').first.click()
         secondary.select_option("")
@@ -180,6 +186,7 @@ with sync_playwright() as pw:
         comparison.screenshot(path=str(root/f"docs/screenshots/v0.3.0/{name}-crescendo-comparison.jpg"),type="jpeg",quality=84,full_page=True)
         metrics=comparison.locator(".player").evaluate_all("""els=>els.map(e=>{const pct=e.querySelector('.pct'),art=e.querySelector('.art'),slider=e.querySelector('.volume input[type=range]');return {pct:getComputedStyle(pct).fontFamily,art:art.getBoundingClientRect().width,slider:slider.getBoundingClientRect().width,border:getComputedStyle(e).borderColor}})""")
         assert metrics[0]["pct"]==metrics[2]["pct"] and metrics[1]["pct"]==metrics[3]["pct"],metrics
+        assert abs(metrics[1]["art"]-metrics[3]["art"])<=12,metrics
         print(name,"Crescendo/Amp Advocate rendered comparison",metrics)
         comparison.close()
     b.close()

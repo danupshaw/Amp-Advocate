@@ -38,11 +38,19 @@ async def main():
         assert app.authorized(hass,guest,{"id":2}) is None
         guest.send_error.assert_called_once()
         cfg=runtime.config.copy();cfg["theme"]="dark"
+        ref={"domain":"media_player","platform":"mqtt","unique_id":"fixture_existing_player"}
+        row={"id":"fixture","adapter":"mqtt","name":"Fixture amplifier","hidden":False,"default_page":"Overview","volume_limit":65,"advanced":False,"icon":"amplifier","paired_player":ref,"profile":{"namespace":"fixture/amp","controls":[{"id":"status","label":"Status","page":"Overview","kind":"readout","state_topic":"fixture/amp/status"}],"stale_after":60}}
+        # Seed the v0.2.0 storage format, including a player currently unavailable.
+        runtime.config["amplifiers"]=[row]
+        cfg["amplifiers"]=[{**row,"media_appearance":"gradient"}]
         await runtime.save(cfg)
+        assert runtime.config["amplifiers"][0]["paired_player"]==ref
         assert await app.async_unload_entry(hass,entry)
         assert not ("amp_advocate" in hass.data.get(frontend.DATA_PANELS,{}))
         assert await app.async_setup_entry(hass,entry)
         assert hass.data["amp_advocate"]["runtime"].config["theme"]=="dark"
+        saved=hass.data["amp_advocate"]["runtime"].config["amplifiers"][0]
+        assert saved["paired_player"]==ref and saved["volume_limit"]==65 and saved["media_appearance"]=="gradient"
         assert hass.http.async_register_static_paths.await_count==1
         assert await app.async_unload_entry(hass,entry)
         await app.async_remove_entry(hass,entry)

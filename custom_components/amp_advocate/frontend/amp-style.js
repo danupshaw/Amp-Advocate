@@ -111,8 +111,6 @@ export const RELEASE_030_CSS=`
 .primary-player .power-unknown{opacity:.6}
 .player .meta{margin:0;color:inherit}
 .player .open:not(.icon){border:0;background:transparent;border-radius:0;padding:0;min-height:24px;justify-content:flex-start;font-size:12px}
-.player.expanded-player .expanded .popup-art{width:min(100%,315px);max-width:100%;display:block}
-.player.expanded-player .expanded .popup-art .art{width:100%;max-width:none!important;margin:auto}
 .primary-player.amplifier-only .expanded{max-width:520px;margin:0 auto}
 .primary-player.amplifier-only .expanded .status{margin:0 0 3px}
 .primary-player.amplifier-only .volume{margin:4px 0}
@@ -153,6 +151,6 @@ button.command-pending svg{opacity:.55}
 .secondary-settings .field{margin:4px 0}
 .secondary-settings small{display:block;line-height:1.3}
 @media(prefers-reduced-motion:reduce){button.command-pending::after{animation:none}}
-@container(max-width:550px){.content>.overview-card,.content>.secondary-player{width:100%}.player.expanded-player .expanded .popup-art{width:min(70vw,250px)}.amplifier-selectors{gap:6px}.player.expanded-player .expanded{gap:6px}.media-popup .expanded-player{padding:9px}.primary-player .dialog-head .amp-name{font-size:18px}}
+@container(max-width:550px){.content>.overview-card,.content>.secondary-player{width:100%}.amplifier-selectors{gap:6px}.player.expanded-player .expanded{gap:6px}.media-popup .expanded-player{padding:9px}.primary-player .dialog-head .amp-name{font-size:18px}}
 @container(max-width:340px){.amplifier-selectors{grid-template-columns:1fr}.amplifier-selectors .control:first-child{grid-column:auto}}
 `;
