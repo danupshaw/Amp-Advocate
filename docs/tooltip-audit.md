@@ -18,3 +18,5 @@ The catalog is not a comprehensive translation of every Denon/Marantz manual. Un
 ## v0.3.0 placement refinement
 
 Ordinary power, master volume, mute, input source, player transport, amplifier/page selection and save/discard use accessible names without visible help icons. Retain explanatory help for state confidence, correction, Speaker Preset, LFC, AURO, discovery, advanced controls, maximum volume and secondary media configuration.
+
+v0.4.0: Remote navigation is self-explanatory; removed the orphaned navigation help icon. Quick Select retains its explanation and safety context; unavailable receiver settings remain scoped to their control. Ordinary pending feedback and toolbar buttons require no additional tooltip.

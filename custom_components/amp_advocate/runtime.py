@@ -18,6 +18,7 @@ from .mqtt_profile import validate_profile, ID
 from .protocol import SPECS, BLOCKS
 from .nav_host import defaults as nav_defaults, validate_navigation
 from .players import inventory, presentation, action_plan, identity_tokens, is_group
+from .artwork import artwork_sources, artwork_key
 
 ADAPTERS={"denon":FabAdapter,"entity":EntityAdapter,"mqtt":TopicAdapter}
 def defaults():
@@ -27,7 +28,7 @@ class Runtime:
         self.hass=hass;self.entry=entry;self.config=defaults()
         self.store=Store(hass,1,"amp_advocate.config");self.adapters={};self.config_lock=asyncio.Lock()
         self.tokens={};self.listeners=set();self.fab_version=None;self.unsub=None;self.emit_handle=None
-        self.operations={};self.media_busy=set();self.priority_off=set()
+        self.operations={};self.media_busy=set();self.priority_off=set();self.snapshot_cache={};self.snapshot_faults={}
     async def start(self):
         self.config=await self.store.async_load() or defaults()
         if self.config.get("schema")!=1:raise Invalid("Unsupported stored configuration schema.")
@@ -70,9 +71,10 @@ class Runtime:
     async def stop(self):
         if self.unsub:self.unsub();self.unsub=None
         for a in self.adapters.values():await a.stop()
-        self.adapters={};self.listeners.clear();self.tokens.clear();self.operations.clear()
+        self.adapters={};self.listeners.clear();self.tokens.clear();self.operations.clear();self.snapshot_cache.clear();self.snapshot_faults.clear()
         if self.emit_handle:self.emit_handle.cancel();self.emit_handle=None
     async def rebuild(self):
+        self.snapshot_cache.clear();self.snapshot_faults.clear()
         for a in self.adapters.values():await a.stop()
         self.adapters={}
         for c in self.config["amplifiers"]:
@@ -91,11 +93,15 @@ class Runtime:
         if not d:return []
         domain=FAB if c["adapter"]=="denon" else "mqtt"
         return [e for e in er.async_entries_for_device(er.async_get(self.hass),d.id,include_disabled_entities=False) if e.platform==domain and not e.disabled_by]
+    def device_has_entry(self,d,entry_id):
+        # DeviceEntry.config_entries is deprecated on newer HA; use registry lookup.
+        registry=dr.async_get(self.hass)
+        return any(row.id==d.id for row in dr.async_entries_for_config_entry(registry,entry_id))
     def fab_entry(self,c):
         d=self.device(c)
         if not d:return None
         e=self.hass.config_entries.async_get_entry(c.get("entry_id",""))
-        return e if e and e.entry_id in d.config_entries and e.domain==FAB and e.state==ConfigEntryState.LOADED else None
+        return e if e and self.device_has_entry(d,e.entry_id) and e.domain==FAB and e.state==ConfigEntryState.LOADED else None
     def initial_limit(self,c):
         if c.get("adapter")=="mqtt":return 100
         for e in self.device_entities(c):
@@ -117,7 +123,7 @@ class Runtime:
                 if not fp:continue
                 entries=[e for e in er.async_entries_for_device(entities,d.id,include_disabled_entities=False) if e.platform==domain and not e.disabled_by]
                 if not entries:continue
-                fab=[e for e in config_entries if e.entry_id in d.config_entries]
+                fab=[e for e in config_entries if self.device_has_entry(d,e.entry_id)]
                 if adapter=="denon" and len(fab)!=1:continue
                 level,reason,profile=classify(d,entries,adapter)
                 if d.id in enrolled and not include_existing:continue
@@ -267,7 +273,23 @@ class Runtime:
         return False
     def integrated(self,a,caps):
         e=self.integrated_entity(a,caps)
-        return presentation(e,self.player_device(e),self.hass.states.get(e.entity_id)) if e else None
+        if not e:return None
+        p=presentation(e,self.player_device(e),self.hass.states.get(e.entity_id))
+        if p["artwork_sources"] or p["state"] not in ("playing","paused","buffering") or not p.get("title") or not p.get("artist"):return p
+        if not e.device_id:return p
+        matches=[]
+        for alt in er.async_entries_for_device(er.async_get(self.hass),e.device_id,include_disabled_entities=False):
+            if alt.entity_id==e.entity_id or alt.domain!="media_player" or alt.disabled_by:continue
+            state=self.hass.states.get(alt.entity_id)
+            if not state or state.state not in ("playing","paused","buffering"):continue
+            attrs=state.attributes
+            if attrs.get("media_title")!=p["title"] or attrs.get("media_artist")!=p["artist"]:continue
+            if p.get("album") and attrs.get("media_album_name")!=p["album"]:continue
+            sources=artwork_sources(attrs)
+            if sources:matches.append((alt,attrs,sources))
+        if len(matches)==1:
+            alt,attrs,sources=matches[0];p.update(artwork=sources[0],artwork_sources=sources,artwork_key=artwork_key(alt.entity_id,attrs,sources))
+        return p
     def paired(self,c):
         ref=c.get("paired_player")
         if not ref:return None
@@ -350,11 +372,37 @@ class Runtime:
     def snapshot(self):
         amps=[]
         for aid,a in self.adapters.items():
-            caps=a.caps();d=self.device(a.config)
+            prior=self.snapshot_cache.get(aid,{})
+            faults=self.snapshot_faults.setdefault(aid,{})
+            def component(name,fn,fallback):
+                try:
+                    value=fn()
+                    faults.pop(name,None)
+                    return value
+                except Exception as exc:
+                    old=faults.get(name,{})
+                    faults[name]={"operation":name,"error":type(exc).__name__,"timestamp":time.time(),"count":old.get("count",0)+1,"retry":"next snapshot"}
+                    return prior.get(name,fallback)
+            caps=component("caps",a.caps,[])
+            d=component("device",lambda:self.device(a.config),None)
+            # Each media player has independent error handling, never falls back to another player.
+            integrated=component("integrated_player",lambda:self.integrated(a,caps),None)
+            paired=component("paired_player",lambda:self.paired(a.config),None)
+            pages=component("pages",lambda:[p for p in PAGES if p in set(available_pages(caps))|set(getattr(a,"discovery_pages",lambda:set())())],["Overview","Amplifier settings"])
+            candidates=component("candidates",lambda:[{"label":s.label,"page":s.page,"status":"unknown / not exposed" if not any(c.id==s.key for c in caps) else "reported"} for s in SPECS] if a.config["adapter"]=="denon" else [],[])
+            self.snapshot_cache[aid]={"caps":caps,"device":d,"integrated_player":integrated,"paired_player":paired,"pages":pages,"candidates":candidates}
+            public=component("capabilities",lambda:[c.public() for c in caps],[])
+            if "caps" in faults or "capabilities" in faults:
+                public=copy.deepcopy(public)
+                for c in public:c["status"]="unavailable";c["writable"]=False
+            def player(p,name):
+                if p and name in faults:return {**p,"state":"unavailable","available":False,"caps":[],"artwork":None,"artwork_sources":[]}
+                return p
             amps.append({"id":aid,"name":a.config["name"],"icon":a.config.get("icon","amplifier"),"adapter":a.config["adapter"],"manufacturer":d.manufacturer if d else "","model":d.model if d else "",
-                          "media_appearance":a.config.get("media_appearance","classic"),"firmware":d.sw_version if d else None,"available":any(c.status=="available" for c in caps),"pages":[p for p in PAGES if p in set(available_pages(caps))|set(getattr(a,"discovery_pages",lambda:set())())],"hidden":a.config["hidden"],"default_page":a.config["default_page"],"advanced":a.config["advanced"],
-                          "capabilities":[c.public() for c in caps],"integrated_player":self.integrated(a,caps),"operations":self.operations.get(aid,{}),"eq_channels":getattr(a,"eq_choices",{}),"eq_channel":getattr(a,"eq_channel",None),"restore_values":getattr(a,"snapshots",{}),"refresh_seconds":a.latency,"paired_player":self.paired(a.config),"last_refresh":getattr(a,"last_refresh",0),"refresh_report":getattr(a,"refresh_report",{}),"busy":a.lock.locked(),
-                          "candidates":[{"label":s.label,"page":s.page,"status":"unknown / not exposed" if not any(c.id==s.key for c in caps) else "reported"} for s in SPECS] if a.config["adapter"]=="denon" else []})
+                          "media_appearance":a.config.get("media_appearance","classic"),"firmware":d.sw_version if d else None,"available":any(c.get("status")=="available" for c in public),"pages":pages,"hidden":a.config["hidden"],"default_page":a.config["default_page"],"advanced":a.config["advanced"],
+                          "capabilities":public,"integrated_player":player(integrated,"integrated_player"),"operations":self.operations.get(aid,{}),"eq_channels":getattr(a,"eq_choices",{}),"eq_channel":getattr(a,"eq_channel",None),"restore_values":getattr(a,"snapshots",{}),"refresh_seconds":a.latency,"paired_player":player(paired,"paired_player"),"last_refresh":getattr(a,"last_refresh",0),"refresh_report":getattr(a,"refresh_report",{}),"busy":a.lock.locked(),
+                          "candidates":candidates,"snapshot_health":{"degraded":any(x["count"]>=3 for x in faults.values()),"issues":list(faults.values())}})
+            if "capabilities" not in faults:self.snapshot_cache[aid]["capabilities"]=public
         return {"version":self.runtime_version,"amplifiers":amps,"theme":self.config["theme"],"default":self.config["default"],"navigation":self.config["navigation"],"fab_version":self.fab_version}
     def prepare(self,aid,key,value,user):
         a=self.adapter(aid);c=self.cap(a,key);c.validate(value)

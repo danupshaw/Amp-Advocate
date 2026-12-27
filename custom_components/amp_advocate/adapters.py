@@ -221,7 +221,10 @@ class FabAdapter(Adapter):
         # Context invalidation: neither stale mode nor old replies can enable commands.
         signature=(main.state,main.attributes.get("source"),mode,tuple((c.semantic,c.value) for c in result if c.semantic in ("input_signal","audio_format","speaker_preset"))) if main else None
         if signature!=self.context_signature:
-            self.context_signature=signature;self.values.clear();self.blocks.clear();self.block_at.clear();self.setup_docs.clear();self.setup_at.clear();self.eq_choices={}
+            prior=self.context_signature
+            # Global monitor/limit are independent of listening mode/source. Drop on power/connection change.
+            global_values={k:v for k,v in self.values.items() if k in ("monitor","hardware_limit")} if prior and signature and prior[0]==signature[0] else {}
+            self.context_signature=signature;self.values.clear();self.values.update(global_values);self.blocks.clear();self.block_at.clear();self.setup_docs.clear();self.setup_at.clear();self.eq_choices={}
         online=bool(main and main.state not in UNKNOWN and main.state not in ("off","standby"))
         connected=bool(self.receiver and getattr(self.receiver,"telnet_healthy",False) and online)
         now=time.monotonic()
@@ -236,7 +239,7 @@ class FabAdapter(Adapter):
             value,at=self.values.get(s.key,(None,0))
             c=protocol.describe(s,value,self.advertised,mode,now-at<120,connected)
             # Hide unknown candidates from control pages; Diagnostics still lists them.
-            if value is not None:
+            if value is not None or s.key in ("monitor","quick_recall") and s.xml in self.advertised:
                 if s.key=="quick_recall":
                     # Recalled presets can contain their own volume; no way to inspect stored volume.
                     c.writable=c.writable and self.config["volume_limit"]==100
@@ -303,13 +306,13 @@ class FabAdapter(Adapter):
         if time.monotonic()-self.last_refresh<3:raise Invalid("Please wait before refreshing receiver capabilities again.")
         self.last_refresh=time.monotonic()
         start=time.monotonic();receiver=self.receiver;coord=self.coordinator
-        self.refresh_report={"connection":"Shared connection available","optional_missing":[],"responded":[]}
+        self.refresh_report={"connection":"Shared connection available","optional_missing":[],"responded":[],"errors":[],"timestamp":time.time()}
         async with coord.command_lock:
             if not self.advertised or page in (None,"Overview","Amplifier settings"):
                 try:
                     xml=await asyncio.wait_for(receiver.async_get_command("/goform/Deviceinfo.xml"),5)
                     self.advertised=protocol.parse_advertisement(xml)
-                except Exception:pass
+                except Exception as exc:self.refresh_report["errors"].append({"operation":"Deviceinfo","error":type(exc).__name__,"timestamp":time.time(),"retry":"on explicit refresh"})
             # Only query advertised or known sibling-response scalar capabilities, sequentially.
             _,main,mode=self.native_caps()
             if not main or main.state in (*UNKNOWN,"off","standby"):return
@@ -322,8 +325,9 @@ class FabAdapter(Adapter):
                 try:
                     value=await self.ask(s)
                     self.refresh_report["responded" if value is not None else "optional_missing"].append(s.key)
-                except Exception:
-                    self.refresh_report["optional_missing"].append(s.key);break
+                except Exception as exc:
+                    self.refresh_report["optional_missing"].append(s.key);self.refresh_report["errors"].append({"operation":s.key,"error":type(exc).__name__,"timestamp":time.time(),"retry":"on explicit refresh"})
+                    if not getattr(receiver,"telnet_healthy",False):break
                 await asyncio.sleep(.12)
             # bounded multiline read-only reports, only on explicit refresh
             for key,(_,block_page,query,_) in protocol.BLOCKS.items():

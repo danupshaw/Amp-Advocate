@@ -19,3 +19,9 @@ v0.2.0 is a regular owner-testing release, not a public Marketplace listing. The
 - Verify physical iOS companion-app behavior and live receiver/MC331 operations under explicit authorization.
 - Extend documented provider identity aliases only with reliable registry evidence; retain distinct unknown entities.
 - Compare more actual device artwork and transport permutations after owner testing.
+
+## v0.4.0 follow-up
+
+- Verify the rendered pending indicator and safe-area spacing on a physical iOS Home Assistant companion app.
+- Verify actual device artwork proxy delivery and approved individual hardware commands.
+- Port the shared artwork hierarchy and compact artwork grid refinement into Crescendo through its separate release workflow; preserve secure historical artwork caching there.

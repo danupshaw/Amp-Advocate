@@ -6,17 +6,18 @@
 
 Amp Advocate is a local Home Assistant custom integration for managing individual amplifiers and AV receivers through one capability-aware application. It is not a media player replacement or a whole-home music controller.
 
-## v0.3.0 — Integrated amplifier and media controls
+## v0.4.0 — Media artwork, interaction reliability and compact controls
 
-- Crescendo-derived expanded amplifier card, compact secondary player and expanded secondary-player dialog, with standalone media controls, artwork appearances, volume and mute controls, and supported playback functions.
-- Secondary media player selection moved to the amplifier editor in Settings. Existing associations remain intact; selections identify the exact integration entity, with explicit group and alternative-integration labels.
-- Immediate control-specific pending feedback and distinct reported, dispatched, failed and unverified outcomes. Longer MC331 startup verification waits for actual feedback, not elapsed time.
-- Floating save feedback no longer changes toolbar dimensions; compact safe-area-aware Save/Discard toolbar; ordinary help icons removed.
-- Existing receiver, speaker, equalization, remote, discovery, MQTT, configuration and diagnostic features retained.
+- Independent secondary-player presentation: off and unavailable players no longer borrow amplifier source information, display stale tracks or advertise unknown volume.
+- Home Assistant local artwork proxy first, validated public HTTPS fallback, bounded retries, track/cache-aware image lifecycle and shared compact/expanded artwork. No backend URL fetching or persisted proxy credentials.
+- Dedicated centered pending indicator, stable through snapshot reconciliation; no duplicate pending notification; reported state remains authoritative.
+- Background refresh failures retry with bounded backoff; partial snapshot failures retain other device state and expose scoped diagnostic details. Routine refreshes do not display a persistent generic failure banner.
+- Compact artwork fills the card interior; content-sized centered Save/Discard buttons and layout-independent save notification; corrected Denon directional pad and neutral Enter.
+- Preserves previously configured amplifiers, mappings, volume safety limits and secondary player associations. HDMI output and Quick Select remain subject to verified receiver responses, advertisement and safety limits.
 
-This regular numbered release is for owner testing through the custom repository link, not submission to the public Marketplace catalog. Live hardware writes and installation on a physical Home Assistant instance require separate verification. See the v0.3.0 verification guide before testing hardware.
+Regular numbered owner-testing release via the repository link. Not a public Marketplace catalog submission. Automated tests and rendered mock verification are release gates; live hardware writes and physical iOS companion-app validation remain separate.
 
-See [v0.3.0 design and verification](docs/v0.3.0-verification.md) and [v0.2.0 capability findings](docs/v0.2.0-verification.md).
+See [v0.4.0 verification and device test plan](docs/v0.4.0-verification.md).
 
 ## Features
 
@@ -35,7 +36,7 @@ Requires Home Assistant 2025.12 or newer. Administrator access is required.
 
 1. Open **Settings → Marketplace → Add from link** (or HACS → Custom repositories).
 2. Add `https://github.com/danupshaw/Amp-Advocate` with type **Integration**.
-3. Open Amp Advocate and download the regular release **v0.3.0**.
+3. Open Amp Advocate and download the regular release **v0.4.0**.
 4. Restart Home Assistant, then add Amp Advocate under **Settings → Devices & services → Add integration**.
 5. Open its sidebar panel and use **Settings → Amplifier Manager** to explicitly enroll a compatible device. No amplifier is energized during startup or discovery.
 
@@ -53,7 +54,7 @@ Back up local configuration, install the numbered update and restart Home Assist
 
 Back up local settings before updating. Select the numbered update in Marketplace, install it, and restart Home Assistant when prompted. Existing bindings and explicit volume ceilings are preserved; legacy Inputs/Sources preferences map to Overview and Diagnostics maps to Amplifier settings. A recognized MC331 with an empty mapping receives its firmware-backed controls on startup. If a manually mapped device already has controls, its entry is preserved. A legacy 65% value may be intentional, so review it in Settings instead of silently replacing it. Pairing defaults to None.
 
-## Screenshots
+## Previous rendered screenshots (v0.3.0)
 
 Actual v0.3.0 Chromium captures from the packaged panel with fictional profiles, not live hardware:
 
@@ -70,6 +71,7 @@ Actual v0.3.0 Chromium captures from the packaged panel with fictional profiles,
 - [Adapter development](docs/adapters.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Security](SECURITY.md)
+- [v0.4.0 verification](docs/v0.4.0-verification.md)
 - [v0.3.0 design and verification](docs/v0.3.0-verification.md)
 - [Previous release readiness](docs/release-readiness-v0.2.0.md)
 - [MC331 profile and future firmware metadata](docs/amplifier-profiles.md)

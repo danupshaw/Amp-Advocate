@@ -10,6 +10,7 @@ import re
 from datetime import datetime
 from .entities import entity_ref, stable_id, hardware_volume_limit
 from .model import Invalid, UNKNOWN
+from .artwork import artwork_sources, artwork_key
 
 PLATFORMS={"wiim":"WiiM","music_assistant":"Music Assistant","apple_tv":"Apple TV",
            "alexa_media":"Alexa Media Player","alexa_devices":"Alexa Devices",
@@ -100,16 +101,19 @@ def presentation(e,d,state):
         if isinstance(updated,str):updated=datetime.fromisoformat(updated.replace("Z","+00:00"))
         if isinstance(updated,datetime) and updated.tzinfo:position_at=updated.timestamp()
     except (ValueError,OverflowError,OSError):pass
-    art=a.get("entity_picture")
-    # HA proxy only: local artwork, no arbitrary external requests or tokens.
-    art=art if isinstance(art,str) and art.startswith("/api/media_player_proxy/") and not art.startswith("//") else None
+    inactive=status in ("off","standby","unavailable","unknown")
+    if inactive:
+        caps=[k for k in caps if k=="on"]
+        volume=muted=shuffle=repeat=position=duration=position_at=None
+    sources=[] if inactive else artwork_sources(a)
+    art=sources[0] if sources else None
     group=is_group(e,d,a)
     return {"id":stable_id(e),"ref":entity_ref(e),"name":name_for(e,d,state),"state":status,"available":available,
-            "icon":"speakers" if group else "tv" if a.get("device_class")=="tv" else "speaker",
+            "icon":"speakers" if group else "tv" if (a.get("device_class")=="tv" or e.platform=="apple_tv") else "speaker",
             "group":group,"groupType":"Speaker group" if group else None,
             "integration":PLATFORMS.get(e.platform,e.platform.replace("_"," ").title()),
-            "title":a.get("media_title"),"artist":a.get("media_artist"),"album":a.get("media_album_name"),
-            "source":a.get("source"),"artwork":art,"position":position,"duration":duration,"position_at":position_at,
+            "title":None if inactive else a.get("media_title"),"artist":None if inactive else a.get("media_artist"),"album":None if inactive else a.get("media_album_name"),
+            "source":None if inactive else a.get("source"),"artwork":art,"artwork_sources":sources,"artwork_key":artwork_key(e.entity_id,a,sources),"position":position,"duration":duration,"position_at":position_at,
             "volume":volume,"maximum":hardware_volume_limit(state),"volume_status":"known" if volume is not None and available else "unavailable" if not available else "unknown",
             "muted":muted,"shuffle":shuffle,"repeat":repeat,"caps":caps}
 

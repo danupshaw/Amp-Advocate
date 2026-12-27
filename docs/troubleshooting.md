@@ -8,3 +8,6 @@
 - Settings conflict: reload the configuration and reapply the intended changes.
 - Removal: remove an amplifier from Amp Advocate without affecting the underlying integration. Uninstalling Amp Advocate removes its panel and its own settings.
 - Diagnostics: export a sanitized report; review before posting publicly. Do not attach private local configuration backups.
+
+### Artwork or delayed updates (v0.4.0)
+The local Home Assistant artwork proxy is preferred; validated public HTTPS is a client fallback. Missing or expired artwork shows a placeholder, independently from controls. Do not disable certificate checking. A repeated snapshot problem shows a delayed-updates indicator; open Advanced Diagnostics for the affected operation and retry status. Optional receiver queries do not imply a failed amplifier connection.
