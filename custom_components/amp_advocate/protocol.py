@@ -51,8 +51,8 @@ SPECS = (
  Spec("dimmer","Front Display Brightness","Overview","DIM","DIM ?","Dimmer",(("Bright","BRI"),("Dim","DIM"),("Dark","DAR"),("Off","OFF"))),
  Spec("zone2_bass","Bass","Zones","Z2PSBAS","Z2PSBAS ?","Zone2:Bass",numeric=(-10,10,1,50,2),zone="Zone2",unit="dB",read_only=True),
  Spec("zone2_treble","Treble","Zones","Z2PSTRE","Z2PSTRE ?","Zone2:Treble",numeric=(-10,10,1,50,2),zone="Zone2",unit="dB",read_only=True),
- Spec("zone2_left","Left output level","Zones","Z2CVFL","Z2CVFL ?","Zone2:LchLevel",numeric=(-12,12,1,50,2),zone="Zone2",unit="dB",read_only=True),
- Spec("zone2_right","Right output level","Zones","Z2CVFR","Z2CVFR ?","Zone2:RchLevel",numeric=(-12,12,1,50,2),zone="Zone2",unit="dB",read_only=True),
+ Spec("zone2_left","Left output level","Zones","Z2CVFL","Z2CV?","Zone2:LchLevel",numeric=(-12,12,1,50,2),zone="Zone2",unit="dB",read_only=True),
+ Spec("zone2_right","Right output level","Zones","Z2CVFR","Z2CV?","Zone2:RchLevel",numeric=(-12,12,1,50,2),zone="Zone2",unit="dB",read_only=True),
  Spec("zone2_mono","Stereo / Mono","Zones","Z2CS","Z2CS?","ChannelSetting",(("Stereo","ST"),("Mono","MONO")),zone="Zone2",read_only=True),
  Spec("zone2_hpf","High-pass Filter","Zones","Z2HPF","Z2HPF?","HighPassFilter",(("On","ON"),("Off","OFF")),zone="Zone2",read_only=True),
  Spec("graphic_eq","Graphic EQ","Equalization","PSGEQ","PSGEQ ?","GraphicEQ",(("On","ON"),("Off","OFF"))),
@@ -75,6 +75,9 @@ def parse_advertisement(xml):
         raise Invalid("Invalid receiver capability document.")
     root=ET.fromstring(xml)
     nodes={}
+    count=root.findtext(".//DeviceZones")
+    if count and count.isdecimal() and 1<=int(count)<=4:
+        nodes["__zones__"]={"count":int(count)}
     def walk(el,scope=""):
         if el.tag=="Zone2Setup":scope="Zone2:"
         elif el.tag=="Zone3Setup":scope="Zone3:"

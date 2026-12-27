@@ -142,13 +142,14 @@ class FabAdapter(Adapter):
             else:pages=[page]
             if key in ("input_signal","active_speakers"):pages=list(dict.fromkeys(pages+["Speakers","Overview"]))
             if key=="sound_mode" and state and state.state not in UNKNOWN:mode=state.state
+            if key in ("sound_mode","sound_category"):pages=list(dict.fromkeys(pages+["Remote"]))
             # Per-channel controls associated with exact upstream unique IDs, never infer enabled speakers.
             zone="Zone2" if e.unique_id.startswith(base+"_zone2") else "Zone3" if e.unique_id.startswith(base+"_zone3") else "Main"
             if zone!="Main":pages=["Zones"]
             c=build_entity(e,state,label,pages,zone=zone,key=key,risk="sensitive" if key in SENSITIVE else "routine",consequence=SENSITIVE.get(key,""))
             # Upstream quick/smart preset state is optimistic and may unexpectedly recall volume.
             if key in ("quick_select","smart_select"):
-                c.writable=False;c.detail="Preset recall may change volume; safe verification is not established."
+                c.writable=False;c.detail="Preset recall may change volume; safe verification is not established.";c.pages=list(dict.fromkeys(c.pages+["Remote"]))
             self.targets[c.id]=e;result.append(c)
         return result,main,mode
     def caps(self):
@@ -175,6 +176,12 @@ class FabAdapter(Adapter):
         for key,lines in self.blocks.items():
             label,page,_,_=protocol.BLOCKS[key]
             if lines and key not in ("speaker_config","speaker_distances","calibration","crossovers"):result.append(Capability(key,label,[page],"readout"," · ".join(lines),status="available" if connected else "unavailable",evidence="receiver report",transport="Shared Telnet",detail="Read-only configuration report."))
+        # Zone advertisements are not an authorization to create another zone entity.
+        zones=self.advertised.get("__zones__",{}).get("count",0)
+        for z in range(2,min(zones,3)+1):
+            name=f"Zone{z}"
+            if not any(c.zone==name for c in result):
+                result.append(Capability("unconfigured:"+name,name,["Zones","Diagnostics"],"readout","Not configured in TheFab21",status="unavailable",zone=name,transport="Deviceinfo.xml",evidence="receiver advertised zone count",detail="Enable the supported zone in the underlying integration options, then refresh discovery."))
         result.extend(self.setup_caps(connected))
         scaps,self.speaker_targets=speaker_setup.settings(self.blocks,self.setup_docs,connected and self.config.get("advanced",False))
         for c in scaps:
@@ -228,7 +235,7 @@ class FabAdapter(Adapter):
             if not main or main.state in (*UNKNOWN,"off","standby"):return
             for s in protocol.SPECS:
                 if page not in (None,"Diagnostics","Overview") and s.page!=page:continue
-                if s.zone!="Main" and s.zone not in getattr(receiver,"zones",{}):continue
+                if s.zone!="Main" and not any(c.zone==s.zone for c in self.native_caps()[0]):continue
                 if s.context and not any(x in mode.upper() for x in s.context):continue
                 if s.xml not in self.advertised and s.key not in {"input_mode","dimmer","center_spread","neural","virtualizer","cinema_eq","loudness","lfc","monitor","hdmi_audio"}:continue
                 if self.receiver is not receiver:break

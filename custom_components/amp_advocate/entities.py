@@ -68,9 +68,10 @@ def media_caps(e,state,zone,max_volume):
             c("mute","Mute","toggle",a.get("is_volume_muted"),F.VOLUME_MUTE),
             c("source","Input Source","select",a.get("source"),F.SELECT_SOURCE,options=list(a.get("source_list") or []))]
     if zone=="Main":
-        result[-1].pages=["Overview","Inputs"]
+        result[-1].pages=["Overview","Inputs","Remote"]
         # Prefer the upstream context-sensitive select entity when available.
         result.append(c("sound","Sound Mode","select",a.get("sound_mode"),F.SELECT_SOUND_MODE,options=list(a.get("sound_mode_list") or [])))
+        result[-1].pages=["Overview","Sound","Remote"]
     for x in result:
         if x.kind=="select" and not x.options: x.writable=False
         if x.value is None and x.id.split(":")[-1]!="source": x.writable=False

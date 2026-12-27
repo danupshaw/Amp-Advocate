@@ -13,7 +13,7 @@ from homeassistant.core import callback
 from .model import Capability, Invalid, PAGES, available_pages, same, text_value
 from .entities import FAB, fingerprint, entity_ref, resolve_ref
 from .adapters import FabAdapter, EntityAdapter, TopicAdapter
-from .mqtt_profile import validate_profile
+from .mqtt_profile import validate_profile, ID
 from .protocol import SPECS, BLOCKS
 from .nav_host import defaults as nav_defaults, validate_navigation
 
@@ -105,7 +105,7 @@ class Runtime:
         for c in rows:
             if not isinstance(c,dict) or set(c)-{"id","name","adapter","device_id","entry_id","fingerprint","entities","profile","hidden","default_page","volume_limit","advanced","icon"}:raise Invalid("Invalid amplifier fields.")
             aid=c.get("id");adapter=c.get("adapter")
-            if not isinstance(aid,str) or len(aid)>64 or not aid or aid in used_ids or adapter not in ADAPTERS:raise Invalid("Invalid amplifier identity.")
+            if not isinstance(aid,str) or not ID.fullmatch(aid) or aid in used_ids or adapter not in ADAPTERS:raise Invalid("Invalid amplifier identity.")
             used_ids.add(aid)
             limit=c.get("volume_limit",65)
             if type(limit) not in (int,float) or not 0<=limit<=100:raise Invalid("Invalid maximum volume.")
@@ -149,8 +149,16 @@ class Runtime:
             if p.get("revision")!=self.config["revision"]:raise Invalid("Settings changed elsewhere. Reload and try again.")
             if any(a.lock.locked() for a in self.adapters.values()):raise Invalid("Wait for pending commands before saving.")
             cfg=self.validate(p)
-            await self.store.async_save(cfg)
-            self.config=cfg;self.tokens.clear();await self.rebuild();self.emit()
+            previous=self.config
+            self.config=cfg;self.tokens.clear()
+            try:
+                await self.rebuild()
+                await self.store.async_save(cfg)
+            except Exception:
+                self.config=previous
+                await self.rebuild()
+                raise
+            self.emit()
             return copy.deepcopy(self.config)
     def cap(self,a,key):
         c=next((x for x in a.caps() if x.id==key),None)

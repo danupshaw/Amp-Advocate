@@ -33,7 +33,7 @@ class AmpAdvocate extends HTMLElement {
   this.resize=new ResizeObserver(()=>{if(this.data)this.navHost.update(this.data.navigation,this._hass,this.clientWidth)});this.resize.observe(this);
   this.render();if(this._hass)this.load();
  }
- disconnectedCallback(){this._connected=false;this.unsubscribe?.();this.unsubscribe=null;this.resize?.disconnect();this.navHost?.disconnect();clearTimeout(this.timer);clearInterval(this.periodic)}
+ disconnectedCallback(){this._connected=false;this.unsubscribe?.();this.unsubscribe=null;this.resize?.disconnect();this.navHost?.disconnect();clearTimeout(this.timer);clearInterval(this.periodic);this.periodic=null}
  async req(op,payload={}){return this._hass.callWS({type:"amp_advocate/request",op,payload})}
  async load(){if(this.loading)return;this.loading=true;try{this.data=await this.req("snapshot");if(!this._connected)return;this.render();if(!this.unsubscribe&&this._hass.connection?.subscribeMessage){this.unsubscribe=await this._hass.connection.subscribeMessage(()=>this.queue(),{type:"amp_advocate/subscribe"});if(!this._connected){this.unsubscribe();this.unsubscribe=null}}if(!this.periodic)this.periodic=setInterval(()=>this.queue(),5000)}catch(e){this.show(e.message||"Could not connect to Amp Advocate.")}finally{this.loading=false}}
  queue(){clearTimeout(this.timer);this.timer=setTimeout(()=>this.pull(),250)}
@@ -85,7 +85,7 @@ class AmpAdvocate extends HTMLElement {
   const p=this.page(),cs=a.capabilities.filter(c=>c.pages.includes(p));
   let cards="";
   if((p==="Speakers"||p==="Overview")){const i=cs.find(c=>c.label.toLowerCase().includes("input signal")),o=cs.find(c=>c.label.toLowerCase().includes("active speakers"));if(i&&o&&typeof i.value==="string"&&typeof o.value==="string"){
-   const inp=i.value.split(/\s+/),out=o.value.split(/\s+/);cards+='<section class="amp-card"><h2>Signal and output channels</h2><div class="speaker-map">'+[...new Set([...out,...inp])].map(x=>'<div class="speaker-tile '+(inp.includes(x)?"native":"upmixed")+'">'+svg("speaker")+esc(x)+'<div>'+(!out.includes(x)?"Input only":inp.includes(x)?"Native":"Additional")+'</div></div>').join("")+'</div><p class="meta">Reported input and active output; not a calibration diagram.</p></section>'}}
+   const inp=i.value.split(/\s+/),out=o.value.split(/\s+/);cards+='<section class="amp-card"><h2>Signal and output channels</h2><div class="speaker-map">'+[...new Set([...out,...inp])].map(x=>'<div class="speaker-tile '+(inp.includes(x)?"native":"upmixed")+'">'+svg("speaker")+esc(x)+'<div>'+(!out.includes(x)?"Input only":inp.includes(x)?"Native":/^(SW[0-9]*|LFE)$/i.test(x)?"Bass routing":"Additional output")+'</div></div>').join("")+'</div><p class="meta">Reported input and active output. Additional channels may be upmixed; bass routing is not proof of upmixing.</p></section>'}}
   if(p==="Equalization"){
    const bands=cs.filter(c=>c.id.startsWith("eq:"));
    if(bands.length){cards+='<section class="amp-card eq-card"><h2>Graphic equalizer</h2><label class="field">Channel<select data-action="eq-channel">'+Object.entries(a.eq_channels||{}).map(([i,n])=>option(i,n,String(a.eq_channel))).join("")+'</select></label><div class="eq-plot" aria-label="Reported equalizer response">'+bands.map(c=>'<div class="eq-band"><div class="value">'+esc(fmt(c))+'</div><input type="range" orient="vertical" aria-label="'+esc(c.label)+' gain" data-action="cap" data-cap="'+esc(c.id)+'" min="-20" max="6" step=".5" value="'+c.value+'" '+(!c.writable?"disabled":"")+'><div class="eq-label">'+esc(c.label)+'</div></div>').join("")+'</div><p class="meta">Adjust a band on release. The full current curve is read, updated and verified as one receiver transaction.</p></section>'}
@@ -98,7 +98,7 @@ class AmpAdvocate extends HTMLElement {
  }
  remote(a){
   const cs=a.capabilities.filter(c=>c.pages.includes("Remote"));const button=k=>{const c=cs.find(x=>x.id==="remote:"+k);return c?'<button data-action="remote" data-cap="'+c.id+'" '+(k==="enter"?'class="enter"':"")+'>'+esc(c.label)+'</button>':'<span class="blank"></span>'};
-  return '<section class="amp-card"><h2>Receiver navigation</h2><div class="remote-grid"><span></span>'+button("up")+'<span></span>'+button("left")+button("enter")+button("right")+'<span></span>'+button("down")+'<span></span>'+button("back")+button("setup")+button("info")+button("options")+button("channel")+'</div><p class="meta">Remote actions do not report completion to Home Assistant.</p></section>';
+  return '<section class="amp-card"><h2>Receiver navigation</h2><div class="remote-grid"><span></span>'+button("up")+'<span></span>'+button("left")+button("enter")+button("right")+'<span></span>'+button("down")+'<span></span>'+button("back")+button("setup")+button("info")+button("options")+button("channel")+'</div><p class="meta">Remote actions do not report completion to Home Assistant.</p></section>'+ (cs.some(c=>!c.id.startsWith("remote:"))?'<section class="amp-card"><h2>Source and sound</h2>'+cs.filter(c=>!c.id.startsWith("remote:")).map(c=>this.control(c)).join("")+'</section>':"");
  }
  diagnostics(a){return '<section class="amp-card"><h2>Connection & diagnostics</h2><p>'+esc(a.manufacturer||"Custom")+' '+esc(a.model||"")+'</p><p>Firmware: '+esc(a.firmware||"Not reported")+'</p><p>Adapter: '+esc(a.adapter)+' · '+esc(this.data.fab_version||"No Denon dependency")+'</p><p>Refresh duration: '+esc(a.refresh_seconds??"Not measured")+' s</p><div class="actions">'+btn("refresh","Refresh capabilities","primary")+btn("diagnostics","Export sanitized report")+'</div></section><section class="amp-card"><h2>Reported controls</h2>'+a.capabilities.map(c=>'<div class="control"><strong>'+esc(c.label)+'</strong><div>'+esc(fmt(c))+'</div><div class="hint">'+esc(c.transport)+' · '+esc(c.evidence)+' · '+esc(c.status)+' · '+(c.writable?"Writable":"Read only")+' · '+esc(c.verification)+'</div></div>').join("")+'</section>'+(a.candidates?.length?'<details><summary>Supplemental capability matrix</summary><div class="body">'+a.candidates.map(c=>'<div class="control">'+esc(c.label)+' · '+esc(c.status)+'</div>').join("")+'</div></details>':"")}
  manager(){
@@ -172,7 +172,7 @@ class AmpAdvocate extends HTMLElement {
  }
  async confirmDialog(title,body){
   this.dialog.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(body)+'</p><div class="actions"><button class="primary" value="confirm">Confirm</button><button value="cancel">Cancel</button></div>';
-  return new Promise(resolve=>{this.dialog.onclose=()=>resolve(this.dialog.returnValue==="confirm");this.dialog.querySelectorAll("button").forEach(b=>b.onclick=()=>this.dialog.close(b.value));this.dialog.returnValue="cancel";this.dialog.showModal()});
+  return new Promise(resolve=>{this.dialog.onclose=()=>resolve(this.dialog.returnValue==="confirm");this.dialog.querySelectorAll("button").forEach(b=>b.onclick=()=>{this.dialog.onclose=null;this.dialog.close(b.value);resolve(b.value==="confirm")});this.dialog.returnValue="cancel";this.dialog.showModal()});
  }
  async command(key,value){
   if(this.pending)return;const a=this.amp(),c=a?.capabilities.find(x=>x.id===key);if(!c||!c.writable)return;

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock,Mock
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntries
 from homeassistant.components import frontend
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from custom_components import amp_advocate as app
 from custom_components.amp_advocate.config_flow import AmpAdvocateConfigFlow
 
@@ -14,13 +15,15 @@ async def main():
         hass=HomeAssistant(directory)
         hass.config_entries=ConfigEntries(hass,{})
         await hass.config_entries.async_initialize()
+        await dr.async_load(hass)
+        await er.async_load(hass)
         hass.http=SimpleNamespace(async_register_static_paths=AsyncMock())
         entry=SimpleNamespace(version=1)
         assert await app.async_setup(hass,{})
         assert await app.async_migrate_entry(hass,entry)
         assert not await app.async_migrate_entry(hass,SimpleNamespace(version=9))
         assert await app.async_setup_entry(hass,entry)
-        assert frontend.async_panel_exists(hass,"amp_advocate")
+        assert ("amp_advocate" in hass.data.get(frontend.DATA_PANELS,{}))
         assert hass.http.async_register_static_paths.await_count==1
         runtime=hass.data["amp_advocate"]["runtime"]
         assert runtime.snapshot()["amplifiers"]==[]
@@ -36,13 +39,13 @@ async def main():
         cfg=runtime.config.copy();cfg["theme"]="dark"
         await runtime.save(cfg)
         assert await app.async_unload_entry(hass,entry)
-        assert not frontend.async_panel_exists(hass,"amp_advocate")
+        assert not ("amp_advocate" in hass.data.get(frontend.DATA_PANELS,{}))
         assert await app.async_setup_entry(hass,entry)
         assert hass.data["amp_advocate"]["runtime"].config["theme"]=="dark"
         assert hass.http.async_register_static_paths.await_count==1
         assert await app.async_unload_entry(hass,entry)
         await app.async_remove_entry(hass,entry)
-        assert not frontend.async_panel_exists(hass,"amp_advocate")
+        assert not ("amp_advocate" in hass.data.get(frontend.DATA_PANELS,{}))
         assert not Path(directory,".storage","amp_advocate.config").exists()
         await hass.async_block_till_done()
         print("Real HA API setup, admin guard, sidebar, save/reload, migration and removal passed.")

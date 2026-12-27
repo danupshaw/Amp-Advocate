@@ -35,7 +35,7 @@ def validate_profile(profile):
         if kind=="number":
             for k in ("minimum","maximum","step"):
                 if type(c.get(k)) not in (int,float) or not math.isfinite(c[k]): raise Invalid("Invalid number bounds.")
-            if not c["minimum"]<c["maximum"] or c["step"]<=0: raise Invalid("Invalid number bounds.")
+            if not c["minimum"]<c["maximum"] or c["step"]<=0 or not math.isfinite(c["maximum"]-c["minimum"]) or not math.isfinite((c["maximum"]-c["minimum"])/c["step"]): raise Invalid("Invalid number bounds.")
         if kind=="select":
             o=c.get("options")
             if not isinstance(o,list) or not 1<=len(o)<=60 or len(set(map(str,o)))!=len(o): raise Invalid("Provide unique options.")
@@ -70,14 +70,18 @@ def decode(c,payload):
         kind=c["kind"]
         if kind=="toggle": return True if str(x)==c.get("true_payload","ON") else False if str(x)==c.get("false_payload","OFF") else None
         if kind=="number":
+            if isinstance(x,bool):return None
             n=float(x)*c.get("scale",1)+c.get("offset",0)
             return n if math.isfinite(n) and c["minimum"]<=n<=c["maximum"] else None
         if kind=="select": return x if x in c["options"] else None
         return str(x)[:200] if isinstance(x,(bool,int,float,str)) else None
-    except (ValueError,TypeError,KeyError,IndexError): return None
+    except (ValueError,TypeError,KeyError,IndexError,OverflowError): return None
 
 def encode(c,value):
     if c["kind"]=="toggle": x=c.get("true_payload","ON") if value else c.get("false_payload","OFF")
-    elif c["kind"]=="number": x=(value-c.get("offset",0))/c.get("scale",1)
+    elif c["kind"]=="number":
+        try:x=(value-c.get("offset",0))/c.get("scale",1)
+        except (OverflowError,ZeroDivisionError):raise Invalid("Numeric conversion is outside the supported range.")
+        if not math.isfinite(x):raise Invalid("Numeric conversion is outside the supported range.")
     else: x=value
     return json.dumps({c["command_key"]:x},allow_nan=False) if c.get("command_key") else str(x)

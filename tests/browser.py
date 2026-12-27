@@ -4,7 +4,7 @@ import os
 import http.server
 import threading
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 root=Path(__file__).resolve().parents[1]
 handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root))
 server=http.server.ThreadingHTTPServer(("127.0.0.1",0),handler)
@@ -37,6 +37,7 @@ with sync_playwright() as pw:
         p.locator('select[data-action="page"]').select_option("Overview")
         p.locator('select[data-cap="input_mode"]').select_option("Digital")
         p.locator("dialog").get_by_role("button",name="Cancel").click()
+        expect(p.locator('select[data-cap="input_mode"]')).not_to_have_value("Digital")
         assert p.evaluate("calls.filter(x=>x.op==='command').length")==0
         p.locator('select[data-cap="input_mode"]').select_option("Digital")
         p.locator("dialog").get_by_role("button",name="Confirm").click()
