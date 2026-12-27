@@ -6,7 +6,18 @@
 
 Amp Advocate is a local Home Assistant custom integration for managing individual amplifiers and AV receivers through one capability-aware application. It is not a media player replacement or a whole-home music controller.
 
-> **v0.1.0 development candidate:** not yet a verified Marketplace release. See [release readiness](docs/release-readiness.md) before installing or controlling real equipment.
+## v0.1.0 — Initial owner-testing release
+
+Install from the custom repository in Marketplace, then restart Home Assistant and add the Amp Advocate integration. No automatic amplifier commands are sent during startup or discovery.
+
+- Multi-amplifier control center for TheFab21 Denon/Marantz receivers and custom MQTT amplifier profiles.
+- Capability-aware controls, per-amplifier pages, approved light/dark branding and responsive navigation.
+- Explicit device enrollment, scoped command validation, sensitive-operation confirmations, portable profiles and diagnostics.
+- Automated regression, browser and Home Assistant lifecycle tests passed; actual receiver and MQTT hardware readback remains pending. Unverified or inaccessible capabilities are identified in the capability matrix. Do not use advanced hardware configuration before reviewing the release-readiness guide.
+
+This is a regular numbered release for owner testing through a custom repository URL, not a public Marketplace catalog submission. Live hardware validation is not yet complete.
+
+See [release readiness](docs/release-readiness.md) before installing or controlling real equipment.
 
 ## Features
 
@@ -21,11 +32,19 @@ The [capability matrix](docs/capabilities.md) differentiates implemented, condit
 
 ## Installation
 
-Requires Home Assistant 2025.12 or newer. Administrator access is required. For development testing only, copy `custom_components/amp_advocate` to your Home Assistant configuration directory, restart Home Assistant, then add Amp Advocate under **Settings → Devices & services → Add integration**. Open its sidebar panel and use **Settings → Amplifier Manager** to explicitly enroll a compatible device. No amplifier is energized during startup or discovery.
+Requires Home Assistant 2025.12 or newer. Administrator access is required.
+
+1. Open Marketplace / HACS, then open **Custom repositories**.
+2. Add `https://github.com/danupshaw/Amp-Advocate` with type **Integration**.
+3. Open Amp Advocate and download the regular release **v0.1.0**.
+4. Restart Home Assistant, then add Amp Advocate under **Settings → Devices & services → Add integration**.
+5. Open its sidebar panel and use **Settings → Amplifier Manager** to explicitly enroll a compatible device. No amplifier is energized during startup or discovery.
+
+For manual installation, extract the integration ZIP from the GitHub release into the Home Assistant configuration directory (it contains `custom_components/amp_advocate`), then continue at step 4.
 
 For Denon/Marantz, install and configure TheFab21 separately first. The supplemental shared receiver bridge targets its reviewed 1.12.0 runtime contract; other versions fall back to entity-backed controls. MQTT-only installations do not require TheFab21. For raw topic profiles, configure HA MQTT before adding a profile.
 
-Do not add this development branch to HACS as a stable release. Marketplace installation instructions will be finalized after release verification.
+Use the tagged release, not a branch or commit, for normal Marketplace updates. The owner-testing release is installable but live hardware and installed-version verification remain open.
 
 ## Screenshots
 
