@@ -31,6 +31,7 @@ class Capability:
     verification: str = "not tested"
     zone: str = "Main"
     group: str = ""
+    semantic: str = ""
     detail: str = ""
     def public(self):
         return asdict(self)

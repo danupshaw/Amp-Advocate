@@ -110,3 +110,33 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         cfg=defaults();cfg["theme"]="dark"
         with self.assertRaises(OSError):await self.r.save(cfg)
         self.assertEqual(self.r.config,before)
+
+    async def test_discovery_is_scoped_to_integration_entries(self):
+        from amp_advocate.entities import FAB
+        entries=[NS(domain=FAB,entry_id="denon-1"),NS(domain=FAB,entry_id="denon-2"),NS(domain="mqtt",entry_id="mqtt-1"),NS(domain="other",entry_id="other-1")]
+        def device(entry,name):
+            return NS(id=name,config_entries={entry.entry_id},identifiers={(entry.domain,name)},disabled_by=None,name_by_user=None,name=name,manufacturer="Example",model="Receiver",sw_version="1")
+        devs={e.entry_id:device(e,e.entry_id) for e in entries}
+        def entity(e):
+            return NS(platform=e.domain,unique_id=e.entry_id+"-Main",domain="media_player",entity_id="media_player."+e.entry_id.replace("-","_"),disabled_by=None,original_name="Receiver",name=None)
+        ents={e.entry_id:[entity(e)] for e in entries}
+        helpers.device_registry.async_entries_for_config_entry=lambda reg,eid:[devs[eid]]
+        helpers.entity_registry.async_entries_for_device=lambda reg,did,**kwargs:ents[did]
+        self.hass.config_entries.async_entries=lambda domain:[e for e in entries if e.domain==domain]
+        self.hass.devices.async_get=lambda did:devs.get(did)
+        try:
+            found=self.r.discover()
+            self.assertEqual({(x["device_id"],x["adapter"]) for x in found},{("denon-1","denon"),("denon-2","denon"),("mqtt-1","entity")})
+            cfg=defaults()
+            cfg["amplifiers"]=[{"id":"amp"+str(i),"name":x["name"],"adapter":x["adapter"],"device_id":x["device_id"],"entities":[{"ref":x["entities"][0]["ref"],"page":"Overview","label":"Receiver"}] if x["entities"] else []} for i,x in enumerate(found)]
+            clean=self.r.validate(cfg)
+            self.assertEqual(len(clean["amplifiers"]),3)
+            self.r.config=clean
+            export=self.r.portable()
+            self.assertTrue(all("device_id" not in x and "entry_id" not in x for x in export["amplifiers"]))
+            self.assertEqual(export["amplifiers"][-1]["entity_schema"][0]["domain"],"media_player")
+            bad=dict(cfg,amplifiers=cfg["amplifiers"]+[dict(cfg["amplifiers"][0],id="dup")])
+            with self.assertRaises(Invalid):self.r.validate(bad)
+        finally:
+            helpers.entity_registry.async_entries_for_device=lambda r,d,**kwargs:[]
+            helpers.device_registry.async_entries_for_config_entry=lambda r,e:[]

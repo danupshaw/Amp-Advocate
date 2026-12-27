@@ -84,14 +84,14 @@ class AmpAdvocate extends HTMLElement {
  controls(a){
   const p=this.page(),cs=a.capabilities.filter(c=>c.pages.includes(p));
   let cards="",speakerCard="";
-  if((p==="Speakers"||p==="Overview")){const i=cs.find(c=>c.label.toLowerCase().includes("input signal")),o=cs.find(c=>c.label.toLowerCase().includes("active speakers"));if(i&&o&&typeof i.value==="string"&&typeof o.value==="string"){
+  if((p==="Speakers"||p==="Overview")){const i=cs.find(c=>c.semantic==="input_signal"||c.label.toLowerCase().includes("input signal")),o=cs.find(c=>c.semantic==="active_speakers"||c.label.toLowerCase().includes("active speakers"));if(i&&o&&typeof i.value==="string"&&typeof o.value==="string"){
    const inp=i.value.split(/\s+/),out=o.value.split(/\s+/);speakerCard+='<section class="amp-card"><h2>Signal and output channels</h2><div class="speaker-map">'+[...new Set([...out,...inp])].map(x=>'<div class="speaker-tile '+(inp.includes(x)?"native":"upmixed")+'">'+svg("speaker")+esc(x)+'<div>'+(!out.includes(x)?"Input only":inp.includes(x)?"Native":/^(SW[0-9]*|LFE)$/i.test(x)?"Bass routing":"Additional output")+'</div></div>').join("")+'</div><p class="meta">Reported input and active output. Additional channels may be upmixed; bass routing is not proof of upmixing.</p></section>'}}
   if(p==="Equalization"){
    const bands=cs.filter(c=>c.id.startsWith("eq:"));
    if(bands.length){cards+='<section class="amp-card eq-card"><h2>Graphic equalizer</h2><label class="field">Channel<select data-action="eq-channel">'+Object.entries(a.eq_channels||{}).map(([i,n])=>option(i,n,String(a.eq_channel))).join("")+'</select></label><div class="eq-plot" aria-label="Reported equalizer response">'+bands.map(c=>'<div class="eq-band"><div class="value">'+esc(fmt(c))+'</div><input type="range" orient="vertical" aria-label="'+esc(c.label)+' gain" data-action="cap" data-cap="'+esc(c.id)+'" min="-20" max="6" step=".5" value="'+c.value+'" '+(!c.writable?"disabled":"")+'><div class="eq-label">'+esc(c.label)+'</div></div>').join("")+'</div><p class="meta">Adjust a band on release. The full current curve is read, updated and verified as one receiver transaction.</p></section>'}
   }
   const groups=new Map();
-  for(const c of cs){if(c.id.startsWith("eq:"))continue;const g=c.zone!=="Main"?c.zone:c.kind==="readout"?"Signal & status":c.id.includes(":volume")||c.id.includes(":mute")||c.id.includes(":power")?"Amplifier controls":p==="Overview"?"Source & sound":c.group||p; if(!groups.has(g))groups.set(g,[]);groups.get(g).push(c)}
+  for(const c of cs){if(c.id.startsWith("eq:"))continue;const g=c.zone!=="Main"?c.zone:c.group?c.group:c.kind==="readout"?"Signal & status":c.id.includes(":volume")||c.id.includes(":mute")||c.id.includes(":power")?"Amplifier controls":p==="Overview"?"Source & sound":c.group||p; if(!groups.has(g))groups.set(g,[]);groups.get(g).push(c)}
   for(const [g,list] of groups)cards+='<section class="amp-card '+(g==="Amplifier controls"?"hero":"")+'"><h2>'+esc(g)+'</h2>'+list.map(c=>this.control(c)).join("")+'</section>';
   cards+=speakerCard;
   if(a.adapter==="denon")cards+='<section class="amp-card"><h2>Capability discovery</h2><p class="meta">Read-only refresh over the existing receiver connection. Additional controls appear only when supported and reported.</p>'+btn("refresh","Refresh capabilities")+'</section>';

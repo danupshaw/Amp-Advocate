@@ -27,6 +27,16 @@ For Denon/Marantz, install and configure TheFab21 separately first. The suppleme
 
 Do not add this development branch to HACS as a stable release. Marketplace installation instructions will be finalized after release verification.
 
+## Screenshots
+
+Automated browser captures using fictional receiver and MQTT profiles (not live hardware):
+
+| Desktop · light | Mobile · dark |
+|---|---|
+| [Overview](docs/screenshots/desktop.png) | [Overview](docs/screenshots/mobile.png) |
+| [Graphic EQ](docs/screenshots/desktop-eq.png) | [Graphic EQ](docs/screenshots/mobile-eq.png) |
+| [MQTT profile editor](docs/screenshots/desktop-settings.png) | [MQTT profile editor](docs/screenshots/mobile-settings.png) |
+
 ## Documentation
 
 - [Capability matrix](docs/capabilities.md)

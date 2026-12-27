@@ -3,10 +3,10 @@
 This candidate is **not a stable release**. No hardware write was authorized or performed during development.
 
 ## Verification
-- Offline Python model, protocol, MQTT validation and exact entity targeting tests: 44 passed.
+- Offline Python model, protocol, MQTT validation and exact entity targeting tests: 45 passed.
 - Python compilation and packaged JS syntax validation: passed.
-- Home Assistant 2025.12.0 actual API lifecycle (setup, sidebar, guard, save/reload, migration and removal): passed in CI run 52121460079. HA 2026.12.3 test fixture required explicit device registry setup; rerun pending.
-- Browser CI desktop/light and mobile/dark navigation, isolation, sensitive confirmation, profile setup and Save: passed in CI run 52121460079; screenshots inspected. Final rerun after layout refinements pending.
+- Home Assistant 2025.12.0 actual API lifecycle (setup, sidebar, guard, save/reload, migration and removal): passed in CI run 52121460079. HA 2026.12.3 exposed a deprecated registry enumeration API; replaced with the supported config-entry-scoped registry lookup. Rerun pending.
+- Browser CI desktop/light and mobile/dark navigation, isolation, sensitive confirmation, profile setup and Save: passed in CI run 52121460079; screenshots inspected. Refined layout passed run 52121791096; six inspected screenshots are in the repository. A final rerun is pending.
 - Live HA read-only inventory: TheFab21 1.12.0 loaded and configured for Telnet; separate custom MQTT amplifier device present. No raw hardware queries or setters were sent.
 - Live command verification: pending separately authorized grouped tests.
 - Governing standard: Upshaw HA development standards v1.7.0 reviewed. A distinct centralized security document could not be identified; security conformance is not complete.

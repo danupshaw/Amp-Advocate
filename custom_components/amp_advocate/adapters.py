@@ -147,6 +147,8 @@ class FabAdapter(Adapter):
             zone="Zone2" if e.unique_id.startswith(base+"_zone2") else "Zone3" if e.unique_id.startswith(base+"_zone3") else "Main"
             if zone!="Main":pages=["Zones"]
             c=build_entity(e,state,label,pages,zone=zone,key=key,risk="sensitive" if key in SENSITIVE else "routine",consequence=SENSITIVE.get(key,""))
+            c.semantic=key
+            if e.domain=="number" and e.unique_id.endswith("_volume"):c.group="Source-dependent channel trims"
             # Upstream quick/smart preset state is optimistic and may unexpectedly recall volume.
             if key in ("quick_select","smart_select"):
                 c.writable=False;c.detail="Preset recall may change volume; safe verification is not established.";c.pages=list(dict.fromkeys(c.pages+["Remote"]))

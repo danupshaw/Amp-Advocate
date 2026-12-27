@@ -81,14 +81,18 @@ class Runtime:
         return e if e and e.entry_id in d.config_entries and e.domain==FAB and e.state==ConfigEntryState.LOADED else None
     def discover(self):
         out=[]
-        for d in dr.async_get(self.hass).devices.values():
-            if d.disabled_by:continue
-            for domain,adapter in ((FAB,"denon"),("mqtt","entity")):
+        registry=dr.async_get(self.hass)
+        entities=er.async_get(self.hass)
+        for domain,adapter in ((FAB,"denon"),("mqtt","entity")):
+            config_entries=self.hass.config_entries.async_entries(domain)
+            devices={d.id:d for entry in config_entries for d in dr.async_entries_for_config_entry(registry,entry.entry_id)}
+            for d in devices.values():
+                if d.disabled_by:continue
                 fp=fingerprint(d,domain)
                 if not fp:continue
-                entries=[e for e in er.async_entries_for_device(er.async_get(self.hass),d.id,include_disabled_entities=False) if e.platform==domain and not e.disabled_by]
+                entries=[e for e in er.async_entries_for_device(entities,d.id,include_disabled_entities=False) if e.platform==domain and not e.disabled_by]
                 if not entries:continue
-                fab=[e for e in self.hass.config_entries.async_entries(FAB) if e.entry_id in d.config_entries]
+                fab=[e for e in config_entries if e.entry_id in d.config_entries]
                 if adapter=="denon" and len(fab)!=1:continue
                 out.append({"device_id":d.id,"adapter":adapter,"name":d.name_by_user or d.name or "Unnamed device","manufacturer":d.manufacturer or "","model":d.model or "",
                             "entry_id":fab[0].entry_id if adapter=="denon" else None,
