@@ -14,3 +14,7 @@ The central help catalog in frontend/help.js supplies specific explanations for 
 | Custom mapping | Generic factual type, configured bounds/options, safety and verification; manufacturer-specific semantics cannot be supplied for arbitrary user definitions |
 
 The catalog is not a comprehensive translation of every Denon/Marantz manual. Unrecognized manufacturer-specific sensor labels, newly mapped controls and model-specific restrictions beyond the X3900H reference have a truthful generic fallback. See the linked manual and capability documentation. Do not treat fallback coverage as manufacturer-specific verification.
+
+## v0.3.0 placement refinement
+
+Ordinary power, master volume, mute, input source, player transport, amplifier/page selection and save/discard use accessible names without visible help icons. Retain explanatory help for state confidence, correction, Speaker Preset, LFC, AURO, discovery, advanced controls, maximum volume and secondary media configuration.

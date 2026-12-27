@@ -17,6 +17,7 @@ from .adapters import FabAdapter, EntityAdapter, TopicAdapter
 from .mqtt_profile import validate_profile, ID
 from .protocol import SPECS, BLOCKS
 from .nav_host import defaults as nav_defaults, validate_navigation
+from .players import inventory, presentation, action_plan, identity_tokens, is_group
 
 ADAPTERS={"denon":FabAdapter,"entity":EntityAdapter,"mqtt":TopicAdapter}
 def defaults():
@@ -26,6 +27,7 @@ class Runtime:
         self.hass=hass;self.entry=entry;self.config=defaults()
         self.store=Store(hass,1,"amp_advocate.config");self.adapters={};self.config_lock=asyncio.Lock()
         self.tokens={};self.listeners=set();self.fab_version=None;self.unsub=None;self.emit_handle=None
+        self.operations={};self.media_busy=set();self.priority_off=set()
     async def start(self):
         self.config=await self.store.async_load() or defaults()
         if self.config.get("schema")!=1:raise Invalid("Unsupported stored configuration schema.")
@@ -56,7 +58,7 @@ class Runtime:
     def changed(self,event):
         # No receiver queries; the UI can fetch snapshot after relevant registry state updates.
         eid=event.data.get("entity_id","")
-        if any(e.entity_id==eid for a in self.adapters.values() for e in a.targets.values()) or (eid.startswith("media_player.") and any((e:=self.player_entity(c.get("paired_player"))) is not None and e.entity_id==eid for c in self.config["amplifiers"] if c.get("paired_player"))): self.emit()
+        if any(e.entity_id==eid for a in self.adapters.values() for e in [*a.targets.values(),*getattr(a,"feedback",{}).values()]) or (eid.startswith("media_player.") and any((e:=self.player_entity(c.get("paired_player"))) is not None and e.entity_id==eid for c in self.config["amplifiers"] if c.get("paired_player"))): self.emit()
     def emit(self):
         if self.emit_handle is None:
             self.emit_handle=asyncio.get_running_loop().call_later(.15,self.flush)
@@ -68,7 +70,7 @@ class Runtime:
     async def stop(self):
         if self.unsub:self.unsub();self.unsub=None
         for a in self.adapters.values():await a.stop()
-        self.adapters={};self.listeners.clear();self.tokens.clear()
+        self.adapters={};self.listeners.clear();self.tokens.clear();self.operations.clear()
         if self.emit_handle:self.emit_handle.cancel();self.emit_handle=None
     async def rebuild(self):
         for a in self.adapters.values():await a.stop()
@@ -136,7 +138,7 @@ class Runtime:
         prior={c["id"]:c for c in self.config["amplifiers"]}
         used_ids=set();used_devices=set();prefixes=[];clean=[]
         for c in rows:
-            if not isinstance(c,dict) or set(c)-{"id","name","adapter","device_id","entry_id","fingerprint","entities","profile","hidden","default_page","volume_limit","advanced","icon","paired_player"}:raise Invalid("Invalid amplifier fields.")
+            if not isinstance(c,dict) or set(c)-{"id","name","adapter","device_id","entry_id","fingerprint","entities","profile","hidden","default_page","volume_limit","advanced","icon","paired_player","media_appearance"}:raise Invalid("Invalid amplifier fields.")
             aid=c.get("id");adapter=c.get("adapter")
             if not isinstance(aid,str) or not ID.fullmatch(aid) or aid in used_ids or adapter not in ADAPTERS:raise Invalid("Invalid amplifier identity.")
             used_ids.add(aid)
@@ -144,6 +146,8 @@ class Runtime:
             if type(limit) not in (int,float) or not 0<=limit<=100:raise Invalid("Invalid maximum volume.")
             if migrate_page(c.get("default_page","Overview")) not in PAGES or type(c.get("hidden",False)) is not bool or type(c.get("advanced",False)) is not bool:raise Invalid("Invalid amplifier preference.")
             row={"id":aid,"adapter":adapter,"name":text_value(c.get("name"),80),"hidden":c.get("hidden",False),"default_page":migrate_page(c.get("default_page","Overview")),"volume_limit":limit,"advanced":c.get("advanced",False),"icon":text_value(c.get("icon","amplifier"),60)}
+            if c.get("media_appearance","classic") not in ("classic","gradient","artwork","blur"):raise Invalid("Invalid media card appearance.")
+            row["media_appearance"]=c.get("media_appearance","classic")
             if c.get("paired_player") is not None:
                 ref=c["paired_player"]
                 if not self.player_entity(ref) and not (aid in prior and prior[aid].get("paired_player")==ref):raise Invalid("Choose an available media player.")
@@ -195,13 +199,19 @@ class Runtime:
                             item["state_ref"]=m["state_ref"]
                         result.append(item)
                     row["entities"]=result
+            if row.get("paired_player"):
+                ref=row["paired_player"]
+                # Do not discard legacy or temporarily unavailable references.
+                # A newly selected alternative must not be the amplifier itself.
+                if not (aid in prior and prior[aid].get("paired_player")==ref) and self.is_own_player(row,ref):
+                    raise Invalid("Choose a secondary player other than the amplifier itself.")
             clean.append(row)
         if p.get("default") is not None and p["default"] not in used_ids:raise Invalid("Default amplifier is not enrolled.")
         return {"schema":1,"revision":self.config["revision"]+1,"amplifiers":clean,"theme":p["theme"],"default":p.get("default"),"navigation":validate_navigation(p.get("navigation"))}
     async def save(self,p):
         async with self.config_lock:
             if p.get("revision")!=self.config["revision"]:raise Invalid("Settings changed elsewhere. Reload and try again.")
-            if any(a.lock.locked() for a in self.adapters.values()):raise Invalid("Wait for pending commands before saving.")
+            if self.media_busy or self.priority_off or any(a.lock.locked() for a in self.adapters.values()):raise Invalid("Wait for pending commands before saving.")
             cfg=self.validate(p)
             previous=self.config
             self.config=cfg;self.tokens.clear()
@@ -223,74 +233,122 @@ class Runtime:
         if not a:raise Invalid("Amplifier is not enrolled.")
         return a
     def player_entity(self,ref):
-        if not isinstance(ref,dict) or set(ref)!={"domain","platform","unique_id"} or ref.get("domain")!="media_player":return None
+        if not isinstance(ref,dict) or set(ref)!={"domain","platform","unique_id"} or ref.get("domain")!="media_player" or not all(isinstance(x,str) and 0<len(x)<=1000 for x in ref.values()):return None
         registry=er.async_get(self.hass)
         eid=registry.async_get_entity_id("media_player",ref["platform"],ref["unique_id"])
         e=registry.async_get(eid) if eid else None
         return e if e and not e.disabled_by and entity_ref(e)==ref else None
+    def player_device(self,e):
+        return dr.async_get(self.hass).async_get(e.device_id) if getattr(e,"device_id",None) else None
     def players(self):
         if not hasattr(self.hass,"states"):return []
         registry=er.async_get(self.hass)
-        result=[]
-        for state in self.hass.states.async_all("media_player"):
-            e=registry.async_get(state.entity_id)
-            if e and not e.disabled_by:result.append({"ref":entity_ref(e),"name":state.attributes.get("friendly_name",state.entity_id)})
-        return sorted(result,key=lambda p:p["name"].casefold())
+        rows=registry.entities.values()
+        return inventory(rows,dr.async_get(self.hass).async_get,self.hass.states.get)
+    def integrated_entity(self,a,caps=None):
+        # Adapter's exact Main-zone entity binding is the authoritative source.
+        if caps is None:caps=a.caps()
+        matches={e.entity_id:e for c in caps if c.zone=="Main" and c.semantic in ("power","volume","mute","source","sound")
+                 and (e:=a.targets.get(c.id)) and e.domain=="media_player"}
+        return next(iter(matches.values())) if len(matches)==1 else None
+    def is_own_player(self,c,ref):
+        e=self.player_entity(ref)
+        own=self.device_entities(c)
+        if not e:return False
+        if any(entity_ref(x)==ref for x in own) or (getattr(e,"device_id",None) and e.device_id==c.get("device_id")):return True
+        # Exact identity evidence may reveal another integration bound to the
+        # same physical receiver; all alternate sources remain separately listed.
+        d=self.player_device(e);state=self.hass.states.get(e.entity_id)
+        tokens=identity_tokens(e,d,is_group(e,d,state.attributes if state else {}))
+        for x in own:
+            if x.domain!="media_player":continue
+            device=self.player_device(x);state=self.hass.states.get(x.entity_id)
+            if tokens & identity_tokens(x,device,is_group(x,device,state.attributes if state else {})):return True
+        return False
+    def integrated(self,a,caps):
+        e=self.integrated_entity(a,caps)
+        return presentation(e,self.player_device(e),self.hass.states.get(e.entity_id)) if e else None
     def paired(self,c):
         ref=c.get("paired_player")
         if not ref:return None
         e=self.player_entity(ref)
-        if not e:return {"available":False,"ref":ref,"name":"Missing media player"}
-        if e in self.device_entities(c) or any(entity_ref(x)==ref for x in self.device_entities(c)):
-            return {"ref":ref,"own":True,"name":"Amplifier itself"}
-        state=self.hass.states.get(e.entity_id)
-        if not state:return {"available":False,"ref":ref,"name":"Unavailable media player"}
-        attrs=state.attributes
-        from homeassistant.components.media_player import MediaPlayerEntityFeature as F
-        features=attrs.get("supported_features",0)
-        available=state.state not in ("unknown","unavailable")
-        actions=[]
-        if available:
-            if ((state.state=="playing" and features&F.PAUSE) or (state.state!="playing" and features&F.PLAY)):actions.append("play_pause")
-            if features&F.PREVIOUS_TRACK:actions.append("media_previous_track")
-            if features&F.NEXT_TRACK:actions.append("media_next_track")
-        # Only same-origin HA proxy artwork; never send arbitrary URLs or upstream tokens.
-        art=attrs.get("entity_picture")
-        art=art if isinstance(art,str) and art.startswith("/api/media_player_proxy/") and not art.startswith("//") else None
-        return {"ref":ref,"available":available,"name":attrs.get("friendly_name","Media player"),"state":state.state,
-          "title":attrs.get("media_title"),"artist":attrs.get("media_artist"),"album":attrs.get("media_album_name"),"artwork":art,
-          "position":attrs.get("media_position"),"duration":attrs.get("media_duration"),"actions":actions}
-    async def pair(self,aid,ref):
+        if not e:return {"available":False,"ref":ref,"name":"Missing or disabled media player","state":"unavailable","caps":[]}
+        # Avoid expensive registry enumeration on every snapshot. Direct same-device
+        # references are checked here; alternate identities are rejected on new save.
+        if self.is_own_player(c,ref):
+            return {"ref":ref,"own":True,"name":"Amplifier itself","state":"unavailable","caps":[]}
+        return presentation(e,self.player_device(e),self.hass.states.get(e.entity_id))
+    def phase(self,aid,key,phase,**extra):
+        row=self.operations.get(aid,{}).get(key)
+        if row is not None:
+            row.update(phase=phase,**extra);self.emit()
+    def begin(self,aid,key,value):
+        rows=self.operations.setdefault(aid,{})
+        if len(rows)>150:
+            for k in list(rows):
+                if rows[k]["phase"] not in ("submitted","awaiting"):rows.pop(k)
+        rows[key]={"phase":"submitted","requested":value,"started":time.time()}
+        self.emit()
+    def finish(self,aid,key,result):
+        lower=result.lower()
+        phase="unverified" if ("unconfirmed" in lower or "timeout" in lower or "unverified" in lower) else "dispatched" if ("one-shot" in lower or "dispatch" in lower) else "confirmed"
+        self.phase(aid,key,phase,message=result,finished=time.time())
+    async def playback(self,aid,action,context,value=None,target="secondary"):
+        if target not in ("primary","secondary"):raise Invalid("Invalid player target.")
+        a=self.adapter(aid);key="media:"+target+":"+action
+        # Backward-compatible old client action forms, not arbitrary service names.
+        action={"media_next_track":"next","media_previous_track":"previous"}.get(action,action)
         async with self.config_lock:
-            a=self.adapter(aid)
-            if a.lock.locked():raise Invalid("Wait for pending amplifier commands.")
-            config=copy.deepcopy(self.config)
-            row=next(c for c in config["amplifiers"] if c["id"]==aid)
-            if ref is None:row.pop("paired_player",None)
-            elif not self.player_entity(ref):raise Invalid("Media player is unavailable or was removed.")
-            else:row["paired_player"]=ref
-            config["revision"]+=1
-            await self.store.async_save(config)
-            self.config=config
-            for c in config["amplifiers"]:self.adapters[c["id"]].config=c
-            self.tokens.clear();self.emit()
-        return self.snapshot()
-    async def playback(self,aid,action,context):
-        a=self.adapter(aid);paired=self.paired(a.config)
-        if not paired or action not in paired.get("actions",[]):raise Invalid("Playback action is unavailable.")
-        e=self.player_entity(paired["ref"])
-        if not e:raise Invalid("Media player binding changed.")
-        service=("media_pause" if paired["state"]=="playing" else "media_play") if action=="play_pause" else action
-        if not self.hass.services.has_service("media_player",service):raise Invalid("Playback action unavailable.")
-        await self.hass.services.async_call("media_player",service,{"entity_id":e.entity_id},blocking=True,context=context)
-        return {"verification":"Playback request dispatched; player state will update independently."}
+            if target=="primary":
+                e=self.integrated_entity(a)
+                if action in ("volume","mute","on","off"):raise Invalid("Use the amplifier control for power, mute and volume.")
+            else:
+                ref=a.config.get("paired_player")
+                e=self.player_entity(ref)
+                if e and self.is_own_player(a.config,ref):raise Invalid("Secondary player is the amplifier itself.")
+            if not e:raise Invalid("Media player is no longer available.")
+            p=presentation(e,self.player_device(e),self.hass.states.get(e.entity_id))
+            if action=="play_pause":action="pause" if p["state"] in ("playing","buffering") else "play"
+            key="media:"+target+":"+action
+            service,params,proof=action_plan(p,action,value)
+            eid=e.entity_id;ref=entity_ref(e)
+            if eid in self.media_busy:raise Invalid("Wait for this player's pending command.")
+            if target=="primary" and a.lock.locked():raise Invalid("Wait for the amplifier's pending operation.")
+            if not self.hass.services.has_service("media_player",service):raise Invalid("Playback action is unavailable.")
+            self.media_busy.add(eid)
+            self.begin(aid,key,value)
+        try:
+            before=self.hass.states.get(eid)
+            if proof and proof(p):
+                result="already reported — no command sent"
+            else:
+                live=self.player_entity(ref)
+                if not live or live.entity_id!=eid:raise Invalid("Media player binding changed.")
+                await asyncio.wait_for(self.hass.services.async_call("media_player",service,{"entity_id":eid,**params},blocking=True,context=context),15)
+                if proof is None:result="sent — one-shot action, no independent readback"
+                else:
+                    self.phase(aid,key,"awaiting")
+                    end=time.monotonic()+(30 if action in ("on","off") else 12)
+                    result="unconfirmed — media player did not report requested state"
+                    while time.monotonic()<end:
+                        current=self.hass.states.get(eid)
+                        if current and (before is None or current.last_updated>before.last_updated) and proof(presentation(e,self.player_device(e),current)):
+                            result="reported by Home Assistant";break
+                        await asyncio.sleep(.2)
+            self.finish(aid,key,result)
+            return {"verification":result}
+        except TimeoutError:
+            result="unconfirmed — media player service timed out";self.finish(aid,key,result);return {"verification":result}
+        except Exception:
+            self.phase(aid,key,"failed",message="Player command failed.",finished=time.time());raise
+        finally:self.media_busy.discard(eid)
     def snapshot(self):
         amps=[]
         for aid,a in self.adapters.items():
             caps=a.caps();d=self.device(a.config)
             amps.append({"id":aid,"name":a.config["name"],"icon":a.config.get("icon","amplifier"),"adapter":a.config["adapter"],"manufacturer":d.manufacturer if d else "","model":d.model if d else "",
-                          "firmware":d.sw_version if d else None,"available":any(c.status=="available" for c in caps),"pages":[p for p in PAGES if p in set(available_pages(caps))|set(getattr(a,"discovery_pages",lambda:set())())],"hidden":a.config["hidden"],"default_page":a.config["default_page"],"advanced":a.config["advanced"],
-                          "capabilities":[c.public() for c in caps],"eq_channels":getattr(a,"eq_choices",{}),"eq_channel":getattr(a,"eq_channel",None),"restore_values":getattr(a,"snapshots",{}),"refresh_seconds":a.latency,"paired_player":self.paired(a.config),"last_refresh":getattr(a,"last_refresh",0),"refresh_report":getattr(a,"refresh_report",{}),"busy":a.lock.locked(),
+                          "media_appearance":a.config.get("media_appearance","classic"),"firmware":d.sw_version if d else None,"available":any(c.status=="available" for c in caps),"pages":[p for p in PAGES if p in set(available_pages(caps))|set(getattr(a,"discovery_pages",lambda:set())())],"hidden":a.config["hidden"],"default_page":a.config["default_page"],"advanced":a.config["advanced"],
+                          "capabilities":[c.public() for c in caps],"integrated_player":self.integrated(a,caps),"operations":self.operations.get(aid,{}),"eq_channels":getattr(a,"eq_choices",{}),"eq_channel":getattr(a,"eq_channel",None),"restore_values":getattr(a,"snapshots",{}),"refresh_seconds":a.latency,"paired_player":self.paired(a.config),"last_refresh":getattr(a,"last_refresh",0),"refresh_report":getattr(a,"refresh_report",{}),"busy":a.lock.locked(),
                           "candidates":[{"label":s.label,"page":s.page,"status":"unknown / not exposed" if not any(c.id==s.key for c in caps) else "reported"} for s in SPECS] if a.config["adapter"]=="denon" else []})
         return {"version":self.runtime_version,"amplifiers":amps,"theme":self.config["theme"],"default":self.config["default"],"navigation":self.config["navigation"],"fab_version":self.fab_version}
     def prepare(self,aid,key,value,user):
@@ -302,10 +360,22 @@ class Runtime:
         self.tokens[token]=(now+45,user,aid,key,value,c.value,self.config["revision"])
         return {"token":token,"old":c.value,"new":value,"consequence":c.consequence}
     async def command(self,aid,key,value,user,context,token=None):
+        priority=False
         async with self.config_lock:
-            a=self.adapter(aid)
-            if a.lock.locked():raise Invalid("Amplifier is busy; wait for the current command.")
-            await a.lock.acquire()
+            a=self.adapter(aid);c=self.cap(a,key);c.validate(value)
+            # A reported ON state may be switched off even while an unrelated
+            # native operation is awaiting confirmation. Never bypass firmware
+            # safety, send during unknown state, or cancel an in-flight write.
+            if a.lock.locked():
+                power_off=(value is False and c.semantic=="power" and c.value is True and c.risk=="routine"
+                           and key in a.targets and isinstance(a,(EntityAdapter,FabAdapter)))
+                current=self.operations.get(aid,{}).get(key)
+                if not power_off or aid in self.priority_off or (current and current["phase"] in ("submitted","awaiting")):
+                    raise Invalid("Amplifier is busy; wait for the current command.")
+                self.priority_off.add(aid);priority=True
+            else:
+                if aid in self.priority_off:raise Invalid("Power-off is pending.")
+                await a.lock.acquire()
         try:
             c=self.cap(a,key);c.validate(value)
             if c.risk=="sensitive":
@@ -314,21 +384,28 @@ class Runtime:
             elif c.kind!="button" and same(c.value,value,c.step):return {"verification":"already reported — no command sent"}
             delay=.25-(time.monotonic()-a.last_command)
             if delay>0:await asyncio.sleep(delay)
-            # Recheck fresh state after waiting.
             actual=self.cap(a,key);actual.validate(value)
             if not same(c.value,actual.value):raise Invalid("Current state changed. Try again.")
             a.last_command=time.monotonic()
-            try:result=await asyncio.wait_for(a.send(actual,value,context),20)
+            self.begin(aid,key,value)
+            timeout=45 if actual.semantic=="power" and getattr(a,"mc331",False) else 24 if actual.semantic=="power" else 20
+            try:result=await asyncio.wait_for(a.send(actual,value,context),timeout)
             except (TimeoutError,OSError):result="unconfirmed — connection or command timeout"
+            except Exception:
+                self.phase(aid,key,"failed",message="Amplifier command failed.",finished=time.time());raise
+            self.finish(aid,key,result)
             a.results[key]=result;self.emit()
             return {"verification":result}
-        finally:a.lock.release()
+        finally:
+            if priority:self.priority_off.discard(aid)
+            else:a.lock.release()
+            self.emit()
     async def refresh(self,aid,page=None,channel=None):
         if page is not None and page not in PAGES:raise Invalid("Invalid refresh page.")
         if channel is not None and (page!="Equalization" or type(channel) is not int or not 0<=channel<32):raise Invalid("Invalid refresh channel.")
         async with self.config_lock:
             a=self.adapter(aid)
-            if a.lock.locked():raise Invalid("Amplifier is busy.")
+            if a.lock.locked() or aid in self.priority_off:raise Invalid("Amplifier is busy.")
             await a.lock.acquire()
         try:await asyncio.wait_for(a.refresh(page,channel),75)
         finally:a.lock.release();self.emit()
@@ -341,6 +418,7 @@ class Runtime:
         rows=[]
         for c in self.config["amplifiers"]:
             row={k:c[k] for k in ("adapter","name","hidden","default_page","volume_limit","advanced","icon")}
+            row["media_appearance"]=c.get("media_appearance","classic")
             if c["adapter"]=="mqtt":
                 row["profile_schema"]=[{**{k:v for k,v in x.items() if k not in ("state_topic","command_topic","true_payload","false_payload","state_key","command_key")},"writable_requested":bool(x.get("command_topic")),"state_json":bool(x.get("state_key")),"command_json":bool(x.get("command_key"))} for x in c["profile"]["controls"]]
                 row["availability_requested"]=bool(c["profile"].get("availability_topic"))

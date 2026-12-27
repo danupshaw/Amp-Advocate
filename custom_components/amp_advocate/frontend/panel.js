@@ -1,9 +1,10 @@
 import {CSS} from "./style.js";
-import {AMP_CSS,RELEASE_020_CSS} from "./amp-style.js";
+import {AMP_CSS,RELEASE_020_CSS,RELEASE_030_CSS} from "./amp-style.js";
 import {icons} from "./icons.js";
 import {NavigationHost,navDefaults} from "./navigation-host.js";
 import {help,capabilityHelp,manual} from "./help.js";
 import {profileEditor,editProfile,stagePortable} from "./profiles.js";
+import {modelFor,expandedCard,compactCard,setupMediaArt,pos,time as mediaTime} from "./media-card.js";
 const base=new URL(".",import.meta.url).href;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const svg=k=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+(Object.hasOwn(icons,k)?icons[k]:icons["speaker"])+'</svg>';
@@ -14,19 +15,22 @@ const uid=()=>globalThis.crypto?.randomUUID?.()||"amp-"+Date.now()+"-"+Math.rand
 const PAGES=["Overview","Sound","Equalization","Speakers","Zones","Video","Remote","Automation","Display","Amplifier settings"];
 const oldPage=p=>({Inputs:"Overview",Sources:"Overview",Diagnostics:"Amplifier settings"}[p]||p);
 const role=c=>c.semantic||c.id.split(":").pop();
-const roleOrder=["power","volume","mute","source","input_mode","sound","sound_mode","sound_category","speaker_preset"];
+const roleOrder=["power","volume","mute","source","sound","sound_mode","sound_category"];
+const noHelp=c=>["power","volume","mute","source"].includes(role(c));
+const appearanceModes=["classic","gradient","artwork","blur"];
 const sameRef=(a,b)=>a&&b&&a.domain===b.domain&&a.platform===b.platform&&a.unique_id===b.unique_id;
 const info=(key,label,body=help[key])=>body?'<button class="info-button" type="button" data-action="help" data-help="'+esc(body)+'" data-title="'+esc(label)+'" aria-label="Help: '+esc(label)+'">ⓘ</button>':"";
 const identity=(a)=>{const m=a.model||"",brand=a.manufacturer||"";return (m.toLowerCase().startsWith(brand.toLowerCase())?m:[brand,m].filter(Boolean).join(" "))||"Custom amplifier"};
 /* Patch existing nodes in place. No innerHTML replacement on state refresh. Keep
  * native select identity, input selection, user-expanded details and scroll. */
-function key(n){return n.nodeType===1?(n.dataset.cap||n.dataset.editor||n.dataset.controlCard||n.dataset.stable||""):""}
+function key(n){return n.nodeType===1?(n.dataset.cap||n.dataset.editor||n.dataset.controlCard||n.dataset.stable||n.dataset.cardId||""):""}
 function patch(old,fresh,active,force=false){
  if(old.nodeType!==fresh.nodeType||old.nodeName!==fresh.nodeName||key(old)!==key(fresh)){old.replaceWith(fresh.cloneNode(true));return}
  if(old.nodeType===3){if(old.data!==fresh.data)old.data=fresh.data;return}
  if(old.nodeType!==1)return;
  const interactive=old===active&&["INPUT","SELECT","TEXTAREA"].includes(old.tagName);
  if(interactive&&!force)return;
+ if(old.tagName==="IMG"&&old.classList.contains("media-art")&&old.getAttribute("src")===fresh.getAttribute("src"))return;
  for(const a of [...old.attributes])if(a.name!=="open"&&!fresh.hasAttribute(a.name))old.removeAttribute(a.name);
  for(const a of [...fresh.attributes])if(a.name!=="open"&&old.getAttribute(a.name)!==a.value)old.setAttribute(a.name,a.value);
  const newKids=[...fresh.childNodes];
@@ -49,14 +53,15 @@ const fmt=c=>c.value===null||c.value===undefined?"Unknown":typeof c.value==="boo
 const example=()=>({namespace:"audio/my_amplifier",availability_topic:"audio/my_amplifier/availability",available_payload:"online",stale_after:300,controls:[{id:"power",label:"Power",page:"Overview",kind:"toggle",state_topic:"audio/my_amplifier/power/state",command_topic:"audio/my_amplifier/power/set",true_payload:"ON",false_payload:"OFF",risk:"sensitive",consequence:"Turns the amplifier on or off."}]});
 try{const font=new FontFace("AmpSignature",'url("'+base+'PlaywriteAUSA.ttf")');font.load().then(f=>document.fonts.add(f)).catch(()=>{})}catch{}
 class AmpAdvocate extends HTMLElement {
- constructor(){super();this.attachShadow({mode:"open"});this.data=null;this.ui=read("amp_advocate/ui")||{amp:null,pages:{},scroll:{}};this.settings=false;this.draft=null;this.discovery=[];this.status="";this.saveStatus="";this.saveBusy=false;this.players=[];this.discoveryTier="confirmed";this.pending=false;this.editing=false;this.refreshQueued=false;this._connected=false;}
+ constructor(){super();this.attachShadow({mode:"open"});this.data=null;this.ui=read("amp_advocate/ui")||{amp:null,pages:{},scroll:{}};this.settings=false;this.draft=null;this.discovery=[];this.status="";this.saveStatus="";this.saveBusy=false;this.players=[];this.discoveryTier="confirmed";this.pending=false;this.editing=false;this.localOps=new Map();this.palettes=new Map();this.playerFilter={};this.mediaModal=null;this.refreshQueued=false;this._connected=false;}
  set hass(value){this._hass=value;if(this._connected&&!this.data&&!this.loading)this.load();if(this.navHost&&this.data){this.navHost.update(this.data.navigation,value,this.clientWidth);this.shell.classList.toggle("dark",this.theme());this.root.querySelector(".logo").src=base+(this.theme()?"icon-dark.png":"icon.png")}}
  set panel(value){this._panel=value}
  connectedCallback(){
-  this._connected=true;this.restoreScroll=true;for(const k of Object.keys(this.ui.pages))this.ui.pages[k]=oldPage(this.ui.pages[k]);this.shadowRoot.innerHTML='<style>'+CSS+AMP_CSS+RELEASE_020_CSS+'</style><div class="shell"><header class="app-header"><button class="icon" data-action="menu" aria-label="Open Amp Advocate navigation">'+svg("list")+'</button><div class="heading"><img class="logo" alt="" src="'+base+'icon.png"><h1>Amp Advocate</h1></div><span class="version"></span></header><div class="top-space"></div><div class="amp-scroll"><main class="content"></main></div><div class="bottom-space"></div><div class="savebar" hidden></div><dialog></dialog></div>';
-  this.root=this.shadowRoot;this.shell=this.root.querySelector(".shell");this.scroll=this.root.querySelector(".amp-scroll");this.content=this.root.querySelector("main");this.dialog=this.root.querySelector("dialog");this.savebar=this.root.querySelector(".savebar");
+  this._connected=true;this.restoreScroll=true;for(const k of Object.keys(this.ui.pages))this.ui.pages[k]=oldPage(this.ui.pages[k]);this.shadowRoot.innerHTML='<style>'+CSS+AMP_CSS+RELEASE_020_CSS+RELEASE_030_CSS+'</style><div class="shell"><header class="app-header"><button class="icon" data-action="menu" aria-label="Open Amp Advocate navigation">'+svg("list")+'</button><div class="heading"><img class="logo" alt="" src="'+base+'icon.png"><h1>Amp Advocate</h1></div><span class="version"></span></header><div class="top-space"></div><div class="amp-scroll"><main class="content"></main></div><div class="bottom-space"></div><div class="savebar" hidden></div><div class="save-toast" role="status" hidden></div><div class="command-toast" role="status" hidden></div><dialog class="app-dialog"></dialog><dialog class="player-dialog media-popup" aria-label="Expanded secondary media player"></dialog></div>';
+  this.root=this.shadowRoot;this.shell=this.root.querySelector(".shell");this.scroll=this.root.querySelector(".amp-scroll");this.content=this.root.querySelector("main");this.dialog=this.root.querySelector(".app-dialog");this.mediaDialog=this.root.querySelector(".media-popup");this.savebar=this.root.querySelector(".savebar");
   if(!this.boundEvents){this.root.addEventListener("click",e=>this.click(e));this.root.addEventListener("change",e=>this.change(e));this.root.addEventListener("input",e=>this.input(e));this.root.addEventListener("focusout",()=>this.queue());this.root.addEventListener("toggle",e=>{const k=e.target.dataset?.stable;if(k&&e.target.tagName==="DETAILS"){this.ui.details??={};this.ui.details[this.ui.amp+":"+k]=e.target.open;this.persist()}},true);this.boundEvents=true;}
-  this.root.addEventListener("pointercancel",()=>{this.editing=false;this.queue()});
+  this.root.addEventListener("pointercancel",()=>{this.editing=false;this.activeSlider=null;this.queue()});
+  this.mediaDialog.addEventListener("cancel",e=>{e.preventDefault();this.closeMedia()});this.mediaDialog.addEventListener("close",()=>{if(this.mediaModal)this.closeMedia()});
   this.beforeUnload=e=>{if(this.settings&&this.dirty){e.preventDefault();e.returnValue=""}};window.addEventListener("beforeunload",this.beforeUnload);
   this.scroll.onscroll=()=>{if(!this.settings){this.ui.scroll[this.ui.amp+":"+this.page()]=this.scroll.scrollTop;this.persist()}};
   this.dialog.addEventListener("cancel",e=>{e.preventDefault();if(this.finishConfirmation)this.finishConfirmation(false);else this.dialog.close("cancel")});
@@ -66,13 +71,13 @@ class AmpAdvocate extends HTMLElement {
   this.resize=new ResizeObserver(()=>{if(this.data)this.navHost.update(this.data.navigation,this._hass,this.clientWidth)});this.resize.observe(this);
   this.render();if(this._hass)this.load();
  }
- disconnectedCallback(){window.removeEventListener("beforeunload",this.beforeUnload);this.finishConfirmation?.(false);clearTimeout(this.saveTimer);this._connected=false;this.unsubscribe?.();this.unsubscribe=null;this.resize?.disconnect();this.navHost?.disconnect();clearTimeout(this.timer);clearInterval(this.periodic);this.periodic=null}
+ disconnectedCallback(){window.removeEventListener("beforeunload",this.beforeUnload);this.finishConfirmation?.(false);clearTimeout(this.saveTimer);clearTimeout(this.commandTimer);clearInterval(this.playClock);this.playClock=null;this._connected=false;this.unsubscribe?.();this.unsubscribe=null;this.resize?.disconnect();this.navHost?.disconnect();clearTimeout(this.timer);clearInterval(this.periodic);this.periodic=null}
  async req(op,payload={}){return this._hass.callWS({type:"amp_advocate/request",op,payload})}
- async load(){if(this.loading)return;this.loading=true;try{this.data=await this.req("snapshot");if(!this._connected)return;this.render();this.loadPlayers();if(!this.unsubscribe&&this._hass.connection?.subscribeMessage){this.unsubscribe=await this._hass.connection.subscribeMessage(()=>this.queue(),{type:"amp_advocate/subscribe"});if(!this._connected){this.unsubscribe();this.unsubscribe=null}}if(!this.periodic)this.periodic=setInterval(()=>this.queue(),5000)}catch(e){this.show(e.message||"Could not connect to Amp Advocate.")}finally{this.loading=false}}
+ async load(){if(this.loading)return;this.loading=true;try{this.data=await this.req("snapshot");if(!this._connected)return;this.render();if(!this.playClock)this.playClock=setInterval(()=>this.updateProgress(),1000);if(!this.unsubscribe&&this._hass.connection?.subscribeMessage){this.unsubscribe=await this._hass.connection.subscribeMessage(()=>this.queue(),{type:"amp_advocate/subscribe"});if(!this._connected){this.unsubscribe();this.unsubscribe=null}}if(!this.periodic)this.periodic=setInterval(()=>this.queue(),5000)}catch(e){this.show(e.message||"Could not connect to Amp Advocate.")}finally{this.loading=false}}
  queue(){clearTimeout(this.timer);this.timer=setTimeout(()=>this.pull(),250)}
- async loadPlayers(){try{this.players=(await this.req("players"))||[];if(this._connected&&!this.settings)this.render(false)}catch{/* Pairing remains optional. */}}
- async pull(){if(this.pending||this.editing||this.dialog?.open||!this._connected||this.pulling)return;this.pulling=true;
-  try{const next=await this.req("snapshot");if(this._connected&&!this.pending){this.data=next;if(!this.settings)this.render(false)}}catch(e){this.show(e.message||"Refresh failed.")}finally{this.pulling=false}}
+ async loadPlayers(){try{this.players=(await this.req("players"))||[]}catch{/* Media selection remains optional; stored association is preserved. */}}
+ async pull(){if(!this._connected||this.pulling)return;this.pulling=true;
+  try{const next=await this.req("snapshot");if(this._connected){this.data=next;if(!this.settings)this.render(false)}}catch(e){this.show(e.message||"Refresh failed.")}finally{this.pulling=false}}
  persist(){write("amp_advocate/ui",this.ui)}
  amp(){return this.data?.amplifiers.find(a=>a.id===this.ui.amp&&!a.hidden)}
  page(){return oldPage(this.ui.pages[this.ui.amp]||this.amp()?.default_page||"Overview")}
@@ -85,7 +90,7 @@ class AmpAdvocate extends HTMLElement {
   const visible=this.data.amplifiers.filter(a=>!a.hidden);
   if(!this.amp())this.ui.amp=visible.find(a=>a.id===this.data.default)?.id||visible[0]?.id||null;
   const a=this.amp();if(a&&!a.pages.includes(this.page()))this.ui.pages[a.id]="Overview";
-  let html='<div class="amp-nav"><label><span>Amplifier '+info("amp","Amplifier navigation")+'</span><select data-action="amp">'+(visible.length?visible.map(x=>option(x.id,x.name,this.ui.amp)).join(""):option("","No amplifier",null))+'</select></label><label><span>Page '+info("page","Page navigation")+'</span><select data-action="page" '+(!a?"disabled":"")+'>'+((a?.pages||["Overview"]).map(p=>option(p,p,this.page())).join(""))+'</select></label>'+btn("settings",this.settings?"Back to amplifier":"Settings",this.settings?"selected":"")+'</div><div class="status-area" role="status" '+(!this.status?"hidden":"")+'>'+esc(this.status)+'</div>';
+  let html='<div class="amp-nav"><label><span>Amplifier</span><select data-action="amp">'+(visible.length?visible.map(x=>option(x.id,x.name,this.ui.amp)).join(""):option("","No amplifier",null))+'</select></label><label><span>Page</span><select data-action="page" '+(!a?"disabled":"")+'>'+((a?.pages||["Overview"]).map(p=>option(p,p,this.page())).join(""))+'</select></label>'+btn("settings",this.settings?"Back to amplifier":"Settings",this.settings?"selected":"")+'</div><div class="status-area" role="status" '+(!this.status?"hidden":"")+'>'+esc(this.status)+'</div>';
   if(this.settings)html+=this.manager();
   else if(!a)html+='<div class="amp-card hero"><h2>Your amplifier control center.</h2><p>Add a supported Denon, Marantz or custom MQTT amplifier to get started.</p>'+btn("settings","Open Amplifier Manager","primary")+'</div>';
   else{
@@ -96,20 +101,22 @@ class AmpAdvocate extends HTMLElement {
    else if(this.page()==="Remote")html+=this.remote(a);
    else html+=this.controls(a);
   }
-  patchHTML(this.content,html,this.root.activeElement,force);
+  patchHTML(this.content,html,this.activeSlider||this.root.activeElement,force);
   for(const d of this.content.querySelectorAll("details[data-stable]")){const saved=this.ui.details?.[this.ui.amp+":"+d.dataset.stable];if(saved!==undefined&&d.open!==saved)d.open=saved;}
   if(this.settings)this.addFieldHelp();
   this.savebar.hidden=!this.settings;
   this.savebar.style.display=this.settings?"flex":"none";
-  patchHTML(this.savebar,this.settings?'<div class="save-actions">'+btn("save","Save changes","primary")+btn("discard","Discard changes")+info("save","Saving and discarding settings",help.save+" "+help.discard)+'</div><div class="save-feedback '+(this.saveError?"error":"")+'" role="status">'+esc(this.saveStatus)+'</div>':"",this.root.activeElement,force);
+  patchHTML(this.savebar,this.settings?'<div class="save-actions">'+btn("save","Save changes","primary")+btn("discard","Discard changes")+'</div>':"",this.root.activeElement,force);
   for(const b of this.savebar.querySelectorAll("button"))b.disabled=this.saveBusy;
   this.shell.classList.toggle("settings-open",this.settings);
   this.scroll.scrollTop=this.restoreScroll?(this.ui.scroll[this.ui.amp+":"+this.page()]||0):before;this.restoreScroll=false;
   if(this.navHost)this.navHost.update(this.data.navigation,this._hass,this.clientWidth);
   this.persist();
+  if(this.mediaModal)this.renderMedia();
+  setupMediaArt(this.root,this.palettes);this.applyPending();this.updateProgress();for(const input of this.root.querySelectorAll(".volume-level input[type=range]"))input.style.setProperty("--slider-level",((input.value-input.min)/(input.max-input.min)*100)+"%");
  }
  control(c){
-  const dis=!c.writable||c.status!=="available"||this.pending;
+  const dis=!c.writable||c.status!=="available";
   const attr=' data-cap="'+esc(c.id)+'" '+(dis?"disabled":"");
   let body="";
   if(c.kind==="toggle")body='<div class="toggle"><button data-action="toggle" data-value="true" '+attr+' class="'+(c.value===true?"selected":"")+'">On</button><button data-action="toggle" data-value="false" '+attr+' class="'+(c.value===false?"selected":"")+'">Off</button></div>';
@@ -120,7 +127,7 @@ class AmpAdvocate extends HTMLElement {
   }else if(c.kind==="button")body='<button data-action="remote" '+attr+'>'+esc(c.label)+'</button>';
   else body='<div class="control-readout">'+esc(fmt(c))+'</div>';
   const hint=c.status!=="available"?"Currently unavailable":!c.writable&&c.kind!=="readout"?"Read only":"";
-  return '<div class="control" data-stable="'+esc(c.id)+'"><div class="control-title"><span>'+esc(c.label)+info("cap",c.label,capabilityHelp(c))+'</span>'+(c.kind==="number"?'<span class="value '+(role(c)==="volume"?"large":"")+'">'+esc(fmt(c))+'</span>':"")+'</div>'+body+(hint?'<div class="hint">'+esc(hint)+'</div>':"")+(Object.hasOwn(this.amp()?.restore_values||{},c.id)&&c.writable?btn("restore","Restore previous value","",c.id):"")+'</div>';
+  return '<div class="control" data-stable="'+esc(c.id)+'"><div class="control-title"><span>'+esc(c.label)+(noHelp(c)?"":info("cap",c.label,capabilityHelp(c)))+'</span>'+(c.kind==="number"?'<span class="value '+(role(c)==="volume"?"large":"")+'">'+esc(fmt(c))+'</span>':"")+'</div>'+body+(hint?'<div class="hint">'+esc(hint)+'</div>':"")+(Object.hasOwn(this.amp()?.restore_values||{},c.id)&&c.writable?btn("restore","Restore previous value","",c.id):"")+'</div>';
 
  }
  controls(a,exclude=[]){
@@ -139,15 +146,47 @@ class AmpAdvocate extends HTMLElement {
   if(p==="Amplifier settings"&&!cs.length)return "";
   return '<div class="amp-grid">'+(cards||'<div class="empty">No available controls on this page.</div>')+'</div>';
  }
+ mediaLook(a){return {card_appearance:a.media_appearance||"classic",layout:"balanced",density:"adaptive"}}
  overview(a){
   const core=a.capabilities.filter(c=>c.pages.includes("Overview")&&roleOrder.includes(role(c))&&c.zone==="Main").sort((x,y)=>roleOrder.indexOf(role(x))-roleOrder.indexOf(role(y)));
-  const p=a.paired_player,choice=this.players.findIndex(x=>sameRef(x.ref,p?.ref));
-  let pairing='<label class="field"><span class="field-title">Paired media player '+info("pair","Media player pairing")+'</span><select data-action="pair">'+option("","None",p?null:"")+(p&&choice<0?option("missing",p.name,"missing"):"")+this.players.map((x,i)=>option(String(i),x.name,choice===i?String(i):null)).join("")+'</select></label>';
-  if(p&&!p.own){const image=p.artwork?'<img class="paired-art" src="'+esc(p.artwork)+'" alt="Album artwork">':"";
-   const progress=typeof p.duration==="number"&&p.duration>0&&typeof p.position==="number"?'<progress aria-label="Playback progress" max="'+p.duration+'" value="'+Math.max(0,Math.min(p.position,p.duration))+'"></progress>':"";
-   pairing+='<div class="paired-player">'+image+'<div class="paired-meta"><strong>'+esc(p.title||p.name)+'</strong><div class="meta">'+esc([p.artist,p.album].filter(Boolean).join(" · "))+'</div><div>'+esc(p.state||"Unavailable")+'</div>'+progress+'<div class="actions">'+(p.actions||[]).map(k=>btn("playback",({"play_pause":p.state==="playing"?"Pause":"Play","media_next_track":"Next","media_previous_track":"Previous"})[k],"",k)).join("")+'</div></div></div>';
+  const selectors=core.filter(c=>!["power","volume","mute"].includes(role(c)));
+  const controls='<div class="amplifier-selectors">'+selectors.map(c=>this.control(c)).join("")+'</div>';
+  const primary=modelFor(a,"primary"),secondary=modelFor(a,"secondary"),look=this.mediaLook(a);
+  return expandedCard(primary,look,this.theme(),controls)+(secondary?compactCard(secondary,look,this.theme()):"")+this.controls(a,core.map(c=>c.id));
+ }
+ renderMedia(){
+  const a=this.data?.amplifiers.find(x=>x.id===this.mediaModal),p=a&&modelFor(a,"secondary");
+  if(!p){this.closeMedia();return}
+  const y=this.mediaDialog.scrollTop;patchHTML(this.mediaDialog,expandedCard(p,this.mediaLook(a),this.theme())+'<div class="media-dialog-feedback command-toast" role="status" hidden></div>',this.activeSlider||this.root.activeElement,false);
+  this.mediaDialog.scrollTop=y;this.showCommandToast();
+ }
+ openMedia(aid){
+  if(this.dialog.open||this.mediaDialog.open)return;
+  const a=this.data?.amplifiers.find(x=>x.id===aid);if(!a||!modelFor(a,"secondary"))return;
+  this.mediaModal=aid;this.mediaScroll=this.scroll.scrollTop;this.renderMedia();this.mediaDialog.showModal();this.scroll.classList.add("modal-locked");setupMediaArt(this.root,this.palettes);this.applyPending();
+ }
+ closeMedia(){
+  const y=this.mediaScroll;this.mediaModal=null;if(this.mediaDialog.open)this.mediaDialog.close();this.scroll.classList.remove("modal-locked");if(Number.isFinite(y))this.scroll.scrollTop=y;this.queue()
+ }
+ updateProgress(){
+  if(!this.data)return;
+  for(const a of this.data.amplifiers)for(const target of ["primary","secondary"]){
+   const p=modelFor(a,target);if(!p||!p.duration)continue;const v=pos(p);if(v===null)continue;
+   for(const x of this.root.querySelectorAll("[data-elapsed],[data-remaining]")){if(x.dataset.elapsed===p.id)x.textContent=mediaTime(v);if(x.dataset.remaining===p.id)x.textContent="−"+mediaTime(p.duration-v)}
+   for(const x of this.root.querySelectorAll('input[data-media-key="seek"]'))if(x.dataset.amp===a.id&&x.dataset.mediaTarget===target&&x!==this.activeSlider&&!this.isPending(a.id,"media:"+target+":seek"))x.value=v;
   }
-  return '<section class="amp-card hero overview-card" data-stable="overview"><div class="title-row overview-heading"><div><h2 class="amp-name">'+svg(a.icon||"amplifier")+esc(a.name)+'</h2><div class="meta">'+esc(identity(a))+'</div></div><div class="overview-status"><span class="connection '+(a.available?"online":"")+'">'+(a.available?"State available":"Unavailable")+'</span>'+(a.adapter==="denon"?btn("refresh-page","Refresh controls"):"")+'</div></div><div class="overview-controls">'+core.map(c=>this.control(c)).join("")+'</div>'+pairing+'</section>'+this.controls(a,core.map(c=>c.id));
+ }
+ secondaryEditor(c,i){
+  const own=this.data?.amplifiers.find(a=>a.id===c.id)?.integrated_player;
+  const forbidden=new Set(this.players.filter(p=>sameRef(p.ref,own?.ref)||p.device_id&&p.device_id===c.device_id).map(p=>p.identity).filter(Boolean));
+  const choices=this.players.filter(p=>!sameRef(p.ref,own?.ref)&&!forbidden.has(p.identity));
+  const selected=this.players.find(p=>sameRef(p.ref,c.paired_player));
+  const query=this.playerFilter[c.id]||"",q=query.toLowerCase();
+  const filtered=choices.filter(p=>sameRef(p.ref,c.paired_player)||[p.name,p.integration,p.model,p.entity].some(v=>String(v||"").toLowerCase().includes(q)));
+  const groups=new Map();for(const p of filtered){const k=p.identity||p.id||JSON.stringify(p.ref);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p)}
+  const options=[...groups.values()].map(rows=>{const body=rows.map(p=>option(String(this.players.indexOf(p)),[p.name,p.integration,p.model,p.group?"Speaker group":"",!p.available?"Unavailable":"",rows.length>1||this.players.filter(x=>x.name===p.name&&x.integration===p.integration).length>1?p.entity:""].filter(Boolean).join(" · "),sameRef(p.ref,c.paired_player)?String(this.players.indexOf(p)):null)).join("");return rows.length>1?'<optgroup label="'+esc(rows[0].name+" — alternate integrations")+'">'+body+'</optgroup>':body}).join("");
+  const missing=c.paired_player&&!choices.some(p=>sameRef(p.ref,c.paired_player));
+  return '<div class="secondary-settings"><label class="field"><span class="field-title">Secondary media player '+info("pair","Secondary media player")+'</span><input type="search" placeholder="Search media players" aria-label="Search media players" data-player-search="'+esc(c.id)+'" value="'+esc(query)+'"></label><label class="field"><select aria-label="Secondary media player" data-action="secondary" data-i="'+i+'">'+option("","None",c.paired_player?null:"")+(missing?option("missing",(selected?.name||"Previously selected player")+" · unavailable / amplifier itself","missing"):"")+options+'</select></label><small class="muted">'+filtered.length+' matching entities · Integration and group labels distinguish alternatives.</small><label class="field">Media card appearance<select data-i="'+i+'" data-key="media_appearance">'+appearanceModes.map((v,j)=>option(v,["Classic","Artwork gradient","Full artwork","Blurred artwork"][j],c.media_appearance||"classic")).join("")+'</select></label></div>'
  }
  remote(a){
   const zones=[...new Set(a.capabilities.filter(c=>["power","source","volume","mute"].includes(role(c))).map(c=>c.zone))];if(!zones.includes("Main"))zones.unshift("Main");
@@ -182,6 +221,7 @@ class AmpAdvocate extends HTMLElement {
  editor(c,i){
   const x=this.discovery.find(x=>x.device_id===c.device_id&&x.adapter===c.adapter);
   let details=(x?.reason?'<p class="meta">'+esc(x.reason)+'</p>':"")+'<div class="fields"><label class="field">Display name<input data-i="'+i+'" data-key="name" value="'+esc(c.name)+'"></label><label class="field">Default page<select data-i="'+i+'" data-key="default_page">'+PAGES.map(p=>option(p,p,oldPage(c.default_page||"Overview"))).join("")+'</select></label><label class="field">Maximum volume (%)<input type="number" min="0" max="100" data-i="'+i+'" data-key="volume_limit" value="'+c.volume_limit+'"></label><label class="field">Amplifier icon<select data-i="'+i+'" data-key="icon">'+[["amplifier","Amplifier"],["speaker","Speaker"],["audio-lines","Audio"],["radio","Radio"],["tv","Receiver / TV"]].map(([v,n])=>option(v,n,c.icon||"amplifier")).join("")+'</select></label></div><label class="check"><input type="checkbox" data-i="'+i+'" data-key="hidden" '+(c.hidden?"checked":"")+'> Hide from application</label><label class="check"><input type="checkbox" data-i="'+i+'" data-key="advanced" '+(c.advanced?"checked":"")+' > Enable advanced receiver configuration</label><p class="meta">Advanced configuration can affect audio or video routing. Sensitive changes require confirmation.</p>';
+  details+=this.secondaryEditor(c,i);
   if(c._needsMapping&&c.adapter!=="mqtt")details+='<label class="field">Bind to local device<select data-action="rebind" data-i="'+i+'"><option value="">Choose a compatible device…</option>'+this.discovery.map((d,j)=>d.adapter===c.adapter?option(String(j),d.name,String(this.discovery.indexOf(x))):"").join("")+'</select></label>';
   if(c.adapter==="mqtt")details+=profileEditor(c.profile,i,c._profileText,this.openControls);
   else if(c.adapter==="entity"){if(c._entitySchema?.length)details+='<details open><summary>Rebind imported controls</summary><div class="body">'+c._entitySchema.map((m,j)=>'<label class="field">'+esc(m.label)+'<select data-action="rebind-entity" data-i="'+i+'" data-j="'+j+'"><option value="">Choose local entity…</option>'+(x?.entities||[]).map((e,k)=>e.domain===m.domain?option(String(k),e.label,String((x?.entities||[]).findIndex(z=>JSON.stringify(z.ref)===JSON.stringify(m._ref)))):"").join("")+'</select></label>').join("")+'</div></details>';details+='<details><summary>Mapped MQTT entities ('+c.entities.length+')</summary><div class="body">'+(x?.entities||[]).map((e,j)=>{const index=c.entities.findIndex(m=>JSON.stringify(m.ref)===JSON.stringify(e.ref));const m=c.entities[index];return '<div class="control"><label class="check"><input type="checkbox" data-action="entity" data-i="'+i+'" data-j="'+j+'" '+(m?"checked":"")+'>'+esc(e.label)+' · '+esc(e.domain)+'</label>'+(m?'<div class="fields"><label class="field">Page<select data-i="'+i+'" data-map="'+index+'" data-key="page">'+PAGES.map(p=>option(p,p,m.page)).join("")+'</select></label><label class="field">Label<input data-i="'+i+'" data-map="'+index+'" data-key="label" value="'+esc(m.label)+'"></label><label class="field">Safety<select data-i="'+i+'" data-map="'+index+'" data-key="risk">'+option("sensitive","Sensitive",m.risk)+option("routine","Routine",m.risk)+'</select></label><label class="field">Consequence<input data-i="'+i+'" data-map="'+index+'" data-key="consequence" value="'+esc(m.consequence)+'"></label><label class="field"><span class="field-title">Feedback entity '+info("mapping","Separate state feedback")+'</span><select data-action="feedback-map" data-i="'+i+'" data-map="'+index+'" '+(x?.profile_id&&["power","source"].includes(m.semantic)?"disabled":"")+'>'+option("","Same entity",m.state_ref?null:"")+(x?.entities||[]).map((f,k)=>f.ref.unique_id!==m.ref.unique_id&&["sensor","binary_sensor","switch","select","number"].includes(f.domain)?option(String(k),f.label,m.state_ref&&sameRef(f.ref,m.state_ref)?String(k):null):"").join("")+'</select></label></div>':"")+'</div>'}).join("")+(x?"":"<p>Device missing; bindings are preserved.</p>")+'</div></details>';}
@@ -193,7 +233,7 @@ class AmpAdvocate extends HTMLElement {
  async openSettings(){
   if(this.settings){this.leave();return}
   this.settings=true;this.draft=null;this.render();
-  try{[this.draft,this.discovery]=await Promise.all([this.req("config"),this.req("discover",{tier:this.discoveryTier,include_existing:true})]);this.draft=clone(this.draft);this.dirty=false;this.render()}catch(e){this.show(e.message||"Unable to load settings")}
+  try{[this.draft,this.discovery]=await Promise.all([this.req("config"),this.req("discover",{tier:this.discoveryTier,include_existing:true}),this.loadPlayers()]);this.draft=clone(this.draft);this.dirty=false;this.openIds=new Set([this.ui.amp]);this.render();for(const el of this.content.querySelectorAll("[data-editor]"))if(el.dataset.editor===this.ui.amp)el.open=true}catch(e){this.show(e.message||"Unable to load settings")}
  }
  async leave(destination=()=>{}){
   if(this.saveBusy)return false;
@@ -202,20 +242,58 @@ class AmpAdvocate extends HTMLElement {
    if(result==="cancel") {this.render();return false}
    if(result==="save"&&!await this.saveDraft())return false;
   }
-  this.settings=false;this.draft=null;this.dirty=false;this.saveStatus="";this.restoreScroll=true;destination();this.render();this.pull();return true;
+  this.settings=false;this.draft=null;this.dirty=false;this.restoreScroll=true;destination();this.render();this.pull();return true;
  }
  leaveDialog(){
   this.dialog.innerHTML='<h2>Unsaved settings</h2><p>Save your changes before leaving Settings?</p><div class="leave-options"><button class="primary" value="save">Save and leave</button><button value="discard">Discard and leave</button><button value="cancel">Cancel</button></div>';
   return new Promise(resolve=>{this.dialog.onclose=null;this.finishConfirmation=v=>{this.finishConfirmation=null;const result=typeof v==="string"?v:"cancel";this.dialog.close(result);resolve(result)};this.dialog.querySelectorAll("button").forEach(b=>b.onclick=()=>this.finishConfirmation(b.value));this.dialog.showModal()});
  }
- notifySave(msg,error=false){clearTimeout(this.saveTimer);this.saveStatus=msg;this.saveError=error;const el=this.savebar.querySelector(".save-feedback");if(el){el.textContent=msg;el.classList.toggle("error",error)}if(!error)this.saveTimer=setTimeout(()=>{this.saveStatus="";const a=this.savebar.querySelector(".save-feedback");if(a)a.textContent=""},3500)}
+ notifySave(msg,error=false){
+  clearTimeout(this.saveTimer);this.saveStatus=msg;this.saveError=error;const el=this.root.querySelector(".save-toast");
+  if(!el)return;el.textContent=msg;el.hidden=!msg;el.classList.toggle("error",error);
+  if(!error&&msg)this.saveTimer=setTimeout(()=>{this.saveStatus="";el.hidden=true;el.textContent=""},3500)
+ }
+ notifyCommand(msg,error=false){
+  clearTimeout(this.commandTimer);this.commandMessage=msg;this.commandError=error;this.showCommandToast();
+  if(msg)this.commandTimer=setTimeout(()=>{this.commandMessage="";this.showCommandToast()},error?9000:3800)
+ }
+ showCommandToast(){for(const el of this.root.querySelectorAll(".command-toast")){el.textContent=this.commandMessage||"";el.hidden=!this.commandMessage;el.classList.toggle("error",!!this.commandError)}
+ }
+ op(aid,key){return this.localOps.get(aid+"|"+key)||this.data?.amplifiers.find(a=>a.id===aid)?.operations?.[key]}
+ isPending(aid,key){return ["received","submitted","awaiting"].includes(this.op(aid,key)?.phase)}
+ applyPending(){
+  for(const el of this.root.querySelectorAll("[data-cap],[data-media-key]")){
+   const aid=el.dataset.amp||this.ui.amp,key=el.dataset.cap||"media:"+el.dataset.mediaTarget+":"+el.dataset.mediaKey,op=this.op(aid,key);
+   const pending=this.isPending(aid,key);
+   el.classList.toggle("command-pending",pending);
+   if(pending){el.setAttribute("aria-busy","true");el.setAttribute("data-pending-label",op.message||"Waiting for confirmation");if(el.tagName==="BUTTON"||el.tagName==="SELECT"||el.tagName==="INPUT")el.disabled=true}
+   else{el.removeAttribute("aria-busy");el.removeAttribute("data-pending-label")}
+   const holder=el.closest(".control,.volume,.transport,.dialog-head,.progress,.eq-band,.quick-grid,.remote-grid");
+   if(holder&&pending){holder.classList.add("has-pending");holder.dataset.commandStatus=op.message||"Waiting for confirmation"}
+  }
+  for(const el of this.root.querySelectorAll(".has-pending"))if(!el.querySelector(".command-pending")){el.classList.remove("has-pending");delete el.dataset.commandStatus}
+ }
+ async execute(aid,key,value,label,request){
+  if(this.isPending(aid,key))return;
+  const id=aid+"|"+key,entry={phase:"received",requested:value,message:label};this.localOps.set(id,entry);this.render(false);
+  try{entry.phase="submitted";this.notifyCommand(label);const result=await request();if(result===null)return;
+   const verification=result?.verification||"Command submitted; confirmation unavailable.";
+   entry.phase=/unconfirmed|timeout|unverified/i.test(verification)?"unverified":/one-shot|dispatch|no readback/i.test(verification)?"dispatched":"confirmed";
+   this.notifyCommand(verification,entry.phase==="unverified");
+  }catch(e){entry.phase="failed";this.notifyCommand(e.message||"Command failed.",true)}
+  finally{this.localOps.delete(id);this.activeSlider=null;this.editing=false;try{const next=await this.req("snapshot");if(this._connected)this.data=next}catch{/* a pending result is not proof */}if(this._connected)this.render()}
+ }
+ async mediaCommand(aid,target,action,value){
+  const label=action==="on"?"Powering on…":action==="off"?"Powering off…":action==="volume"?"Changing player volume…":action==="seek"?"Seeking…":"Applying "+action+"…";
+  await this.execute(aid,"media:"+target+":"+action,value,label,()=>this.req("playback",{amp:aid,target,action,value}))
+ }
  addFieldHelp(){
-  const keys={"Display name":"name","Default page":"default_page","Maximum volume (%)":"volume_limit","Amplifier icon":"icon","Hide from application":"hidden","Enable advanced receiver configuration":"advanced","Default amplifier":"default","Theme":"theme","Discover existing device":"discovery","Bind to local device":"mapping","Label":"entity","Safety":"risk","Consequence":"consequence","Dedicated topic namespace":"namespace","Availability topic (optional)":"availability_topic","State timeout (seconds)":"stale_after","Control type":"kind","State topic":"state_topic","Command topic (optional)":"command_topic","State JSON key (optional)":"state_key","Command JSON key (optional)":"command_key","Minimum":"minimum","Maximum":"maximum","Step":"step","Unit":"unit","Scale":"scale","Offset":"offset","Options (comma-separated)":"options","On payload":"true_payload","Off payload":"false_payload","Available when":"when_id","Condition value (JSON or text)":"when_value","MQTT profile JSON":"profile","Control ID":"control_id","Available payload":"available_payload"};
+  const keys={"Default page":"default_page","Maximum volume (%)":"volume_limit","Hide from application":"hidden","Enable advanced receiver configuration":"advanced","Default amplifier":"default","Discover existing device":"discovery","Bind to local device":"mapping","Label":"entity","Safety":"risk","Consequence":"consequence","Dedicated topic namespace":"namespace","Availability topic (optional)":"availability_topic","State timeout (seconds)":"stale_after","Control type":"kind","State topic":"state_topic","Command topic (optional)":"command_topic","State JSON key (optional)":"state_key","Command JSON key (optional)":"command_key","Minimum":"minimum","Maximum":"maximum","Step":"step","Unit":"unit","Scale":"scale","Offset":"offset","Options (comma-separated)":"options","On payload":"true_payload","Off payload":"false_payload","Available when":"when_id","Condition value (JSON or text)":"when_value","MQTT profile JSON":"profile","Control ID":"control_id","Available payload":"available_payload"};
   for(const label of this.content.querySelectorAll("label.field,label.check")){
     if(label.querySelector(".info-button")||label.closest(".amp-nav"))continue;
     const raw=[...label.childNodes].filter(n=>n.nodeType===3),name=raw.map(n=>n.textContent).join("").trim();
     const field=label.querySelector("input,select,textarea");
-    const code=keys[name]||(field?.dataset.nav?"nav":field?.dataset.profile!==undefined?"profile":label.closest("[data-editor]")?"mapping":null);
+    const code=keys[name]||(field?.dataset.nav?"nav":field?.dataset.profile!==undefined?"profile":null);
     if(!code)continue;
     const tpl=document.createElement("template");tpl.innerHTML=info(code,name||"Control mapping");
     if(label.classList.contains("field")&&raw.length&&field?.parentNode===label){
@@ -230,7 +308,14 @@ class AmpAdvocate extends HTMLElement {
   this.rememberOpen();this.openIds.add(id);this.draft.amplifiers.push(c);this.dirty=true;this.render();
  }
  input(e){let t=e.target;
-  if(t.dataset.action==="cap"&&t.type==="range"){this.editing=true;const row=t.closest(".control");if(!row){const band=t.closest(".eq-band");if(band)band.querySelector(".value").textContent=t.value+" dB";return}const n=row.querySelector('input[type=number]');n.value=t.value;row.querySelector(".value").textContent=t.value+" "+(this.amp().capabilities.find(c=>c.id===t.dataset.cap)?.unit||"");t.parentElement.style.setProperty("--level",(100*(t.value-t.min)/(t.max-t.min))+"%")}
+  if(["cap","media-range"].includes(t.dataset.action)&&t.type==="range"){
+   this.editing=true;this.activeSlider=t;t.style.setProperty("--slider-level",((t.value-t.min)/(t.max-t.min)*100)+"%");
+   const row=t.closest(".control"),band=t.closest(".eq-band"),volume=t.closest(".volume");
+   if(volume){const pct=volume.querySelector(".pct");if(pct)pct.textContent=t.value+(t.dataset.cap?this.amp()?.capabilities.find(c=>c.id===t.dataset.cap)?.unit||"%":"%")}
+   else if(row){const n=row.querySelector('input[type=number]');if(n)n.value=t.value;const displayed=row.querySelector(".value");if(displayed)displayed.textContent=t.value+" "+(this.amp().capabilities.find(c=>c.id===t.dataset.cap)?.unit||"");t.parentElement.style.setProperty("--level",(100*(t.value-t.min)/(t.max-t.min))+"%")}
+   else if(band)band.querySelector(".value").textContent=t.value+" dB";
+  }
+  else if(t.dataset.playerSearch!==undefined){this.playerFilter[t.dataset.playerSearch]=t.value;this.rememberOpen();this.render(false)}
   else if(t.dataset.i!==undefined&&t.dataset.key&&t.type!=="checkbox"&&t.tagName!=="SELECT")this.editDraft(t);
   else if(t.dataset.nav&&t.type!=="checkbox")this.editNav(t);
   else if(t.dataset.profile!==undefined&&t.tagName!=="SELECT"){const c=this.draft.amplifiers[Number(t.dataset.profile)];editProfile(c.profile,t.dataset.control,t.dataset.key,t.value,t.type);delete c._profileText;this.dirty=true;}
@@ -246,11 +331,12 @@ class AmpAdvocate extends HTMLElement {
  async change(e){
   const t=e.target,action=t.dataset.action;
   if(action==="eq-channel"){if(this.pending)return;this.pending=true;try{this.data=await this.req("refresh",{amp:this.amp().id,page:"Equalization",channel:Number(t.value)});this.show("")}catch(e){this.show(e.message)}finally{this.pending=false;this.render()}return}
-  if(action==="cap"){this.editing=false;if(t.value===""){this.render();return}await this.command(t.dataset.cap,t.type==="range"||t.type==="number"?Number(t.value):t.value);return}
+  if(action==="cap"){this.editing=false;this.activeSlider=null;if(t.value===""){this.render();return}await this.command(t.dataset.cap,t.type==="range"||t.type==="number"?Number(t.value):t.value,t.dataset.amp);return}
+  if(action==="media-range"){this.activeSlider=null;this.editing=false;await this.mediaCommand(t.dataset.amp,t.dataset.mediaTarget,t.dataset.mediaKey,Number(t.value));return}
   if(action==="amp"||action==="page"){const value=t.value;await this.leave(()=>{if(action==="amp")this.ui.amp=value;else this.ui.pages[this.ui.amp]=value});return}
   if(action==="remote-zone"){this.ui.remoteZone??={};this.ui.remoteZone[this.amp().id]=t.value;this.render();return}
   if(action==="refresh-scope"){this.refreshScope=t.value;return}
-  if(action==="pair"){if(t.value==="missing")return;try{this.data=await this.req("pair",{amp:this.amp().id,ref:t.value===""?null:this.players[Number(t.value)]?.ref});this.render()}catch(e){this.show(e.message);this.render()}return}
+  if(action==="secondary"){if(!this.draft||t.value==="missing")return;const c=this.draft.amplifiers[Number(t.dataset.i)];if(!c)return;if(t.value==="")delete c.paired_player;else if(this.players[Number(t.value)])c.paired_player=clone(this.players[Number(t.value)].ref);this.dirty=true;return}
   if(action==="discovery-tier"){this.discoveryTier=t.value;this.rememberOpen();try{this.discovery=await this.req("discover",{tier:t.value,include_existing:true});this.render()}catch(e){this.show(e.message)}return}
   if(!this.settings||!this.draft)return;
   if(t.dataset.profile!==undefined){const c=this.draft.amplifiers[Number(t.dataset.profile)];editProfile(c.profile,t.dataset.control,t.dataset.key,t.value,t.type);delete c._profileText;this.dirty=true;if(t.dataset.key==="kind"||t.dataset.key==="when_id"){this.rememberOpen();this.render()}return}
@@ -274,17 +360,16 @@ class AmpAdvocate extends HTMLElement {
   this.dialog.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(body)+'</p><div class="actions"><button class="primary" value="confirm">Confirm</button><button value="cancel">Cancel</button></div>';
   return new Promise(resolve=>{this.dialog.onclose=null;this.finishConfirmation=approved=>{this.finishConfirmation=null;this.dialog.close(approved?"confirm":"cancel");resolve(approved)};this.dialog.querySelectorAll("button").forEach(b=>b.onclick=()=>this.finishConfirmation?.(b.value==="confirm"));this.dialog.returnValue="cancel";this.dialog.showModal()});
  }
- async command(key,value){
-  if(this.pending)return;const a=this.amp(),c=a?.capabilities.find(x=>x.id===key);if(!c||!c.writable)return;
-  this.pending=true;let token;
-  try{if(c.risk==="sensitive"){const p=await this.req("prepare",{amp:a.id,capability:key,value});if(!await this.confirmDialog(c.label,p.consequence+" Current: "+JSON.stringify(p.old)+". Proposed: "+JSON.stringify(p.new)+"."))return;token=p.token}
-   this.show("Waiting for reported state…");
-   const r=await this.req("command",{amp:a.id,capability:key,value,...(token?{token}:{})});this.show(r.verification);this.data=await this.req("snapshot")
-  }catch(e){this.show(e.message||"Command failed.")}finally{this.pending=false;this.render()}
+ async command(key,value,aid=this.ui.amp){
+  const a=this.data?.amplifiers.find(x=>x.id===aid),c=a?.capabilities.find(x=>x.id===key);if(!c||!c.writable||this.isPending(aid,key))return;
+  const r=role(c),label=r==="power"?(value?"Powering on…":"Powering off…"):r==="source"?"Changing input to "+value+"…":r==="volume"?"Changing volume…":r==="mute"?(value?"Muting…":"Unmuting…"):"Applying "+c.label+"…";
+  let token;
+  if(c.risk==="sensitive"){if(this.dialog.open)return;try{const p=await this.req("prepare",{amp:aid,capability:key,value});if(!await this.confirmDialog(c.label,p.consequence+" Current: "+JSON.stringify(p.old)+". Proposed: "+JSON.stringify(p.new)+".")){this.render();return}token=p.token}catch(e){this.notifyCommand(e.message||"Unable to prepare command.",true);this.render();return}}
+  await this.execute(aid,key,value,label,()=>this.req("command",{amp:aid,capability:key,value,...(token?{token}:{})}));
  }
  async saveDraft(){
   if(this.saveBusy||!this.draft)return false;
-  this.saveBusy=true;this.notifySave("Saving…");this.render();
+  this.saveBusy=true;this.notifySave("");this.render();
   try{
     const next=clone(this.draft);
     for(const c of next.amplifiers){
@@ -294,7 +379,7 @@ class AmpAdvocate extends HTMLElement {
       if(c._needsMapping&&c.adapter==="mqtt"){if(c._availabilityRequested&&!c.profile.availability_topic)throw Error("Complete the availability mapping in "+c.name+".");if(c.profile.controls.some(x=>!x.state_topic||Object.hasOwn(x,"command_topic")&&!x.command_topic||Object.hasOwn(x,"state_key")&&!x.state_key||Object.hasOwn(x,"command_key")&&!x.command_key))throw Error("Complete the topic and payload mappings in "+c.name+".")}
       delete c._needsMapping;delete c._availabilityRequested
     }
-    this.draft=clone(await this.req("save",next));this.dirty=false;this.render();this.notifySave("Settings saved.");try{this.data=await this.req("snapshot")}catch{/* Persistence already succeeded. */}return true;
+    this.draft=clone(await this.req("save",next));this.dirty=false;this.render();this.notifySave("Settings saved successfully");try{this.data=await this.req("snapshot")}catch{/* Persistence already succeeded. */}return true;
 
   }catch(e){this.notifySave(e.message||"Save failed.",true);return false}
   finally{this.saveBusy=false;this.render()}
@@ -304,17 +389,19 @@ class AmpAdvocate extends HTMLElement {
   try{
    if(action==="menu"){this.openMenu();return}
    if(action==="help"){if(this.dialog.open)return;this.dialog.innerHTML='<h2>'+esc(b.dataset.title)+'</h2><p>'+esc(b.dataset.help)+'</p><button value="close">Close</button>';this.dialog.querySelector("button").onclick=()=>this.dialog.close();this.dialog.showModal();return}
-   if(action==="playback"){const r=await this.req("playback",{amp:this.amp().id,action:b.dataset.id});this.show(r.verification);await this.pull();return}
+   if(action==="media-open"){this.openMedia(b.dataset.amp);return}
+   if(action==="media-close"){this.closeMedia();return}
+   if(action==="media-command"){await this.mediaCommand(b.dataset.amp,b.dataset.mediaTarget,b.dataset.mediaKey,b.dataset.value!==undefined?JSON.parse(b.dataset.value):undefined);return}
    if(action==="select-button"){await this.command(b.dataset.cap,b.dataset.value);return}
    if(action==="volume-step"){const c=this.amp().capabilities.find(x=>x.id===b.dataset.cap);if(c?.writable&&typeof c.value==="number"){const step=c.step||1,raw=c.value+Number(b.dataset.value)*step,val=Math.max(c.minimum,Math.min(c.maximum,Math.round((raw-c.minimum)/step)*step+c.minimum));await this.command(c.id,val)}return}
    if(action==="ha-menu"){this.dialog.close("cancel");await this.leave(()=>this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true})));return}
    if(action==="menu-settings"){this.dialog.close("cancel");if(!this.settings)await this.openSettings();return}
    if(action==="menu-amp"){this.dialog.close("cancel");await this.leave(()=>{this.ui.amp=b.dataset.id});return}
-   if(action==="edit-current"){const id=this.amp()?.id;await this.openSettings();if(this.draft){this.openIds=new Set([id]);this.render();this.content.querySelector("[data-editor][open]")?.scrollIntoView({block:"start"})}return}
+   if(action==="edit-current"){const id=this.amp()?.id;await this.openSettings();if(this.draft){this.openIds=new Set([id]);this.render();for(const el of this.content.querySelectorAll("[data-editor]"))if(el.dataset.editor===id){el.open=true;el.scrollIntoView({block:"start"})}}return}
    if(action==="reload"){await this.load();return}
    if(action==="settings"){await this.openSettings();return}
    if(action==="restore"){await this.command(b.dataset.id,this.amp().restore_values[b.dataset.id]);return}
-   if(action==="toggle"){await this.command(b.dataset.cap,b.dataset.value==="true");return}
+   if(action==="toggle"){await this.command(b.dataset.cap,b.dataset.value==="true",b.dataset.amp||this.ui.amp);return}
    if(action==="remote"){await this.command(b.dataset.cap,true);return}
    if(action==="refresh-page"){if(this.pending)return;this.pending=true;try{this.data=await this.req("refresh",{amp:this.amp().id,page:this.page()});this.show(this.amp()?.refresh_report?.connection?.startsWith("Shared receiver connection unavailable")?this.amp().refresh_report.connection:"")}catch(e){this.show(e.message||"Refresh failed.")}finally{this.pending=false;this.render()}return}
    if(action==="refresh"){if(this.pending)return;this.pending=true;this.refreshStatus="Refreshing reported capabilities…";this.render();try{this.data=await this.req("refresh",{amp:this.amp().id,page:this.refreshScope||"Amplifier settings"});this.refreshStatus="Refresh finished. Review the diagnostic evidence below."}catch(e){this.refreshStatus=e.message||"Refresh failed."}finally{this.pending=false;this.render()}return}

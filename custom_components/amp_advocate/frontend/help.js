@@ -78,7 +78,7 @@ export const help={
 "all_zone":"Plays the same audio in the supported zones; this affects other outputs.",
 "input_signal":"Receiver-reported incoming audio channels; not proof of which speakers are active.",
 "active_speakers":"Receiver-reported output speakers; channels beyond the input may be upmixed or bass redirected.",
-"pair":"Optional independent player for artwork and playback. Pairing does not create power, input or volume synchronization or automations. Choose None to remove.",
+"pair":"Shows an independently controllable compact player beneath this amplifier, with an expanded popup. Selecting it does not synchronize power, volume, source or playback. Choose None to remove; the setting is saved per amplifier.",
 "discovery":"Reads the Home Assistant registry and classifies the physical device. Confirmed uses known integration/profile or multiple amplifier signals; Potential adds plausible devices; Advanced includes other MQTT devices. No hardware commands.",
 "refresh":"Requests read-only capabilities and settings on the shared receiver connection where compatible. Otherwise refreshes existing mappings/state. A missing optional response is not proof of unsupported hardware; inspect Advanced Diagnostics.",
 "diagnostics":"Shows reported data, transport, capability availability and last verification. A sanitized export excludes local connection identifiers and values.",

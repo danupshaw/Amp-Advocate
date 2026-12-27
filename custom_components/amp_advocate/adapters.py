@@ -22,6 +22,8 @@ class Adapter:
     async def stop(self): pass
     async def refresh(self,page=None,channel=None): pass
     async def send(self,c,value,context): raise Invalid("Not supported.")
+    def awaiting(self,c):
+        self.runtime.phase(self.config["id"],c.id,"awaiting") if hasattr(self.runtime,"phase") and "id" in self.config else None
     async def native_send(self,c,value,context):
         old=self.targets.get(c.id)
         if old is None: raise Invalid("Missing target.")
@@ -34,8 +36,9 @@ class Adapter:
         before=self.hass.states.get(feedback.entity_id)
         await self.hass.services.async_call(d,s,p,blocking=True,context=context)
         if c.kind=="button":return "sent — one-shot action, no independent readback"
+        self.awaiting(c)
         expected=detent_percent(value) if c.semantic in ("volume","startup_volume") and isinstance(self,EntityAdapter) and getattr(self,"mc331",False) else value
-        end=time.monotonic()+(17 if c.semantic=="power" and getattr(self,"mc331",False) else 10)
+        end=time.monotonic()+(35 if c.semantic=="power" and getattr(self,"mc331",False) else 18 if c.semantic=="power" else 10)
         while time.monotonic()<end:
             current=self.hass.states.get(feedback.entity_id)
             fresh=current is not None and (before is None or current.last_updated>before.last_updated)
@@ -466,6 +469,7 @@ class FabAdapter(Adapter):
                 command=actual.wire(value)
                 self.snapshots[c.id]=c.value
                 await r.async_send_telnet_commands(command)
+                self.awaiting(c)
                 await asyncio.sleep(.25)
                 await self.ask_block(target.block)
                 _,targets=speaker_setup.settings(self.blocks,self.setup_docs,True)
@@ -489,6 +493,7 @@ class FabAdapter(Adapter):
             command=protocol.encode(s,actual,value)
             if c.risk=="sensitive":self.snapshots[c.id]=c.value
             await r.async_send_telnet_commands(command)
+            self.awaiting(c)
             await asyncio.sleep(.25)
             reported=await self.ask(s)
             return "receiver reported requested value" if same(reported,value,c.step) else "unconfirmed — receiver did not report requested value"
@@ -538,6 +543,7 @@ class TopicAdapter(Adapter):
         spec=next(x for x in self.config["profile"]["controls"] if x["id"]==c.id)
         at=time.monotonic()
         await mqtt.async_publish(self.hass,spec["command_topic"],mqtt_encode(spec,value),qos=1,retain=False)
+        self.awaiting(c)
         end=at+6
         while time.monotonic()<end:
             v,t,retained=self.values.get(c.id,(None,0,True))

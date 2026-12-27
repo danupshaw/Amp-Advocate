@@ -6,18 +6,17 @@
 
 Amp Advocate is a local Home Assistant custom integration for managing individual amplifiers and AV receivers through one capability-aware application. It is not a media player replacement or a whole-home music controller.
 
-## v0.2.0 — Amplifier interoperability and usability
+## v0.3.0 — Integrated amplifier and media controls
 
-- Expanded, capability-driven Overview with optional, independent Home Assistant media-player pairing; source selection appears on Overview and Remote.
-- Confirmed/potential/advanced discovery, automatic MC331 controller mapping, operation, automation and display sections, and separate feedback mapping.
-- Remote reorganized around receiver zones, navigation, source, bounded volume, sound categories, HDMI output and guarded Quick Select recall.
-- Auro-Matic preset, strength and native AURO-3D mode are distinct conditional receiver controls. Strength uses the advertised 0–15 range, not the older library validator.
-- Advanced Diagnostics consolidates evidence, missing optional responses and refresh controls; settings, accessible help, stable interaction, scroll and save feedback have been revised.
-- New application volume limits use a reported hardware limit when available, otherwise 100%; existing limits are preserved. No change to hardware volume or amplifier configuration is made on enrollment or upgrade.
+- Crescendo-derived expanded amplifier card, compact secondary player and expanded secondary-player dialog, with standalone media controls, artwork appearances, volume and mute controls, and supported playback functions.
+- Secondary media player selection moved to the amplifier editor in Settings. Existing associations remain intact; selections identify the exact integration entity, with explicit group and alternative-integration labels.
+- Immediate control-specific pending feedback and distinct reported, dispatched, failed and unverified outcomes. Longer MC331 startup verification waits for actual feedback, not elapsed time.
+- Floating save feedback no longer changes toolbar dimensions; compact safe-area-aware Save/Discard toolbar; ordinary help icons removed.
+- Existing receiver, speaker, equalization, remote, discovery, MQTT, configuration and diagnostic features retained.
 
-This regular numbered release is intended for owner testing via a custom Marketplace repository link, not submission to the public Marketplace catalog. Live write verification has not been performed. Review the capability matrix and release-readiness guide before using hardware controls.
+This regular numbered release is for owner testing through the custom repository link, not submission to the public Marketplace catalog. Live hardware writes and installation on a physical Home Assistant instance require separate verification. See the v0.3.0 verification guide before testing hardware.
 
-See [release readiness](docs/release-readiness-v0.2.0.md) and the [v0.2.0 verification guide](docs/v0.2.0-verification.md).
+See [v0.3.0 design and verification](docs/v0.3.0-verification.md) and [v0.2.0 capability findings](docs/v0.2.0-verification.md).
 
 ## Features
 
@@ -36,7 +35,7 @@ Requires Home Assistant 2025.12 or newer. Administrator access is required.
 
 1. Open **Settings → Marketplace → Add from link** (or HACS → Custom repositories).
 2. Add `https://github.com/danupshaw/Amp-Advocate` with type **Integration**.
-3. Open Amp Advocate and download the regular release **v0.2.0**.
+3. Open Amp Advocate and download the regular release **v0.3.0**.
 4. Restart Home Assistant, then add Amp Advocate under **Settings → Devices & services → Add integration**.
 5. Open its sidebar panel and use **Settings → Amplifier Manager** to explicitly enroll a compatible device. No amplifier is energized during startup or discovery.
 
@@ -46,13 +45,17 @@ For Denon/Marantz, install and configure TheFab21 separately first. The suppleme
 
 Use the tagged release, not a branch or commit, for normal Marketplace updates. The owner-testing release is installable but live hardware and installed-version verification remain open.
 
+## Upgrade from v0.2.0
+
+Back up local configuration, install the numbered update and restart Home Assistant. Existing amplifier profiles, exact media-player associations, limits and preferences are retained. The old paired-player selector has moved into Settings → the selected amplifier → Secondary media player. Select None to remove the card; choose a specific integration entity to change it. Save normally. Appearance is Classic by default; choose an artwork style per amplifier. No device commands are sent on upgrade.
+
 ## Upgrade from v0.1.0
 
 Back up local settings before updating. Select the numbered update in Marketplace, install it, and restart Home Assistant when prompted. Existing bindings and explicit volume ceilings are preserved; legacy Inputs/Sources preferences map to Overview and Diagnostics maps to Amplifier settings. A recognized MC331 with an empty mapping receives its firmware-backed controls on startup. If a manually mapped device already has controls, its entry is preserved. A legacy 65% value may be intentional, so review it in Settings instead of silently replacing it. Pairing defaults to None.
 
 ## Screenshots
 
-Actual v0.2.0 browser verification captures from the packaged panel with fictional profiles (not live hardware):
+Browser verification captures from the v0.3.0 CI run are available as the panel-screenshots artifact on the release commit’s Actions run. Historical v0.2.0 captures below are from the packaged panel with fictional profiles (not live hardware):
 
 | Desktop · light | Mobile · dark |
 |---|---|

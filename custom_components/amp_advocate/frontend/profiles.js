@@ -33,7 +33,7 @@ export function stagePortable(cfg,uid){
  if(!Array.isArray(cfg.amplifiers)||cfg.amplifiers.length>40)throw Error("Invalid portable configuration.");
  const amps=cfg.amplifiers.map(c=>{
   if(!["denon","entity","mqtt"].includes(c.adapter)||typeof c.name!=="string")throw Error("Invalid portable amplifier.");
-  const row={id:uid(),name:c.name,adapter:c.adapter,hidden:!!c.hidden,default_page:c.default_page||"Overview",volume_limit:c.volume_limit??100,advanced:false,icon:c.icon||"amplifier"};
+  const row={id:uid(),name:c.name,adapter:c.adapter,hidden:!!c.hidden,default_page:c.default_page||"Overview",volume_limit:c.volume_limit??100,advanced:false,icon:c.icon||"amplifier",media_appearance:c.media_appearance||"classic"};
   if(c.adapter==="mqtt"){
    row.profile={namespace:"",stale_after:c.stale_after??300,controls:(c.profile_schema||[]).map(x=>{
     const {writable_requested,state_json,command_json,...spec}=x;

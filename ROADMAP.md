@@ -13,3 +13,9 @@ v0.2.0 is a regular owner-testing release, not a public Marketplace listing. The
 - Implement a verified Pioneer profile when its firmware and entity contract exist; support manually mapped entities in the interim.
 - Define and validate an opt-in machine-readable capability schema for future amplifier firmware; retain compatibility with existing MC331 devices.
 - Extend mappings for incremental, explicit command/feedback, action-only and unusual native-unit devices when their semantics and safety limits are known.
+
+## v0.3.0 follow-up
+
+- Verify physical iOS companion-app behavior and live receiver/MC331 operations under explicit authorization.
+- Extend documented provider identity aliases only with reliable registry evidence; retain distinct unknown entities.
+- Compare more actual device artwork and transport permutations after owner testing.
