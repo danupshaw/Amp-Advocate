@@ -74,6 +74,13 @@ class MQTT(unittest.TestCase):
         for target in ("audio/other/set","audio/test-amp/#","homeassistant/test/set","audio/test-amp/volume/state"):
             p=sample();p["controls"][0]["command_topic"]=target
             with self.assertRaises(Invalid):validate_profile(p)
+    def test_dedicated_single_segment_root(self):
+        p=sample();p["namespace"]="example-amp"
+        c=p["controls"][0];c["state_topic"]="example-amp/state";c["command_topic"]="example-amp/set"
+        self.assertEqual(validate_profile(p)["namespace"],"example-amp")
+        for root in ("homeassistant","zigbee2mqtt","homeassistant/device","zigbee2mqtt/device"):
+            p["namespace"]=root;c["state_topic"]=root+"/state";c["command_topic"]=root+"/set"
+            with self.assertRaises(Invalid):validate_profile(p)
     def test_duplicate_cmd(self):
         p=sample();c=dict(p["controls"][0],id="other")
         p["controls"].append(c)

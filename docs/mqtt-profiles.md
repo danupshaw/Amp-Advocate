@@ -18,7 +18,7 @@ Example (fictional topic names):
 ```
 
 - Kinds: toggle, number, select, readout. A command topic provides optional write access. A select has an explicit list of options.
-- All topics must be exact descendants of a dedicated non-overlapping namespace. State/command topics must not overlap; command topics must be unique. No wildcard subscriptions.
+- All topics must be exact descendants of a dedicated non-overlapping namespace (a single root such as `example-amp` or a hierarchy such as `audio/example`). Home Assistant discovery and Zigbee2MQTT roots are forbidden. State/command topics must not overlap; command topics must be unique. No wildcard subscriptions.
 - Optional simple JSON keys select a state field or wrap a command. Number mappings use `display = wire * scale + offset`. No executable templates.
 - Numeric bounds must be specified, including step; choose a safe usable range for the hardware.
 - Use sensitive risk and a consequence for controls that alter output routing or hardware configuration.

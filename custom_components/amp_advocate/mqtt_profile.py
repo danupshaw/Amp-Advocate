@@ -12,7 +12,7 @@ def topic(value,prefix):
 def validate_profile(profile):
     if not isinstance(profile,dict) or set(profile)-{"namespace","controls","availability_topic","available_payload","stale_after"}: raise Invalid("Invalid MQTT profile fields.")
     prefix=profile.get("namespace","")
-    if not isinstance(prefix,str) or not TOPIC.fullmatch(prefix) or "/" not in prefix or prefix.startswith(("/","homeassistant/","$","zigbee2mqtt/")) or prefix.endswith("/") or "//" in prefix or any(x in (".","..") for x in prefix.split("/")):
+    if not isinstance(prefix,str) or not TOPIC.fullmatch(prefix) or prefix.split("/",1)[0] in ("homeassistant","zigbee2mqtt") or prefix.startswith(("/","$")) or prefix.endswith("/") or "//" in prefix or any(x in (".","..") for x in prefix.split("/")):
         raise Invalid("Use a dedicated amplifier namespace, such as audio/amplifier.")
     controls=profile.get("controls")
     if not isinstance(controls,list) or not 1<=len(controls)<=80: raise Invalid("Provide 1–80 controls.")
