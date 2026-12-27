@@ -76,7 +76,7 @@ button:not(.icon):not(.info-button){border-radius:8px;padding:4px 12px;min-heigh
 .info-button:focus-visible{outline:2px solid var(--cr-accent);outline-offset:1px}
 .control-title>span:first-child{display:inline-flex;align-items:center;flex-wrap:wrap}
 .overview-card{margin-bottom:12px}.page-refresh{display:flex;justify-content:flex-end;align-items:center;gap:4px;margin:4px 0 8px}.save-actions .info-button{flex:0 0 auto}
-.overview-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:start}
+.field-title{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.overview-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.overview-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:start}
 .overview-controls .control{min-width:0}
 .overview-controls .control:first-child{padding-top:5px}
 .paired-player{display:flex;gap:12px;align-items:center;background:var(--cr-surface);border:1px solid var(--cr-line);border-radius:12px;padding:10px;margin-top:10px;min-width:0}

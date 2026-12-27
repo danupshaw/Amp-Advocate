@@ -189,6 +189,7 @@ class Runtime:
                         if semantic and known[ident]["risk"]=="sensitive":item["risk"]="sensitive"
                         # Optional separate feedback entity (same device, compatible state domain).
                         if m.get("state_ref") is not None:
+                            if semantic in ("power","source"):raise Invalid("The recognized amplifier profile already defines physical state feedback.")
                             feedback=resolve_ref(entries,m["state_ref"])
                             if not feedback or feedback.domain not in ("sensor","binary_sensor","switch","select","number") or feedback==e:raise Invalid("Invalid same-device feedback mapping.")
                             item["state_ref"]=m["state_ref"]

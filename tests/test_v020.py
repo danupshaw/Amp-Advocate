@@ -51,6 +51,11 @@ class Profiles(unittest.TestCase):
         self.assertEqual(caps["wrap_timer"].value,240)
         self.assertTrue(caps["wrap_timer"].writable)
         set_state("power_evidence","On");set_state("audio_input","USB");set_state("volume_percent","40",{"min":0,"max":100,"step":1})
+        # Even a stale or corrupted stored manual feedback mapping must never replace
+        # the recognized controller's physical source and power evidence.
+        for row in a.config["entities"]:
+            if row.get("semantic") in ("power","source"):
+                row["state_ref"]=entity_ref(next(e for e in entries if e.unique_id=="fixture_remote_enabled"))
         caps={c.semantic:c for c in a.caps()}
         self.assertTrue(caps["power"].value);self.assertTrue(caps["source"].writable);self.assertEqual(caps["source"].value,"USB")
         self.assertEqual(a.feedback[caps["source"].id].unique_id,"fixture_audio_input")

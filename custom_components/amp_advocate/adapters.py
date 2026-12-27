@@ -112,7 +112,7 @@ class EntityAdapter(Adapter):
                     state=self.hass.states.get(e.entity_id)
                     c.kind="number";c.value=duration_minutes(state.state if state else None);c.minimum=15;c.maximum=10080;c.step=15;c.unit="min"
                     c.writable=c.value is not None;c.status="available" if c.writable else "unavailable"
-            if row.get("state_ref"):
+            if row.get("state_ref") and not (mc and semantic in ("power","source")):
                 feedback=resolve_ref(entries,row["state_ref"])
                 if feedback:
                     self.feedback[c.id]=feedback
