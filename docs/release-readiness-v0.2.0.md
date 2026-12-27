@@ -8,7 +8,7 @@ Read-only registry investigation identified an AVR-X3900H through TheFab21 and a
 
 ## Executed verification
 
-Candidate run [52151118000](https://github.com/danupshaw/Amp-Advocate/actions/runs/52151118000) passed all four verification jobs after correction of an actual toolbar layout failure caught by the earlier browser run. The latest source iteration passes 53 local unit tests, Python compilation and JavaScript syntax checks. The final release workflow reruns the full gates on the exact release commit; follow the Actions result for the authoritative final status.
+Candidate run [52151118000](https://github.com/danupshaw/Amp-Advocate/actions/runs/52151118000) passed all four verification jobs after correction of an actual toolbar layout failure caught by the earlier browser run. Final code candidate [52151920892](https://github.com/danupshaw/Amp-Advocate/actions/runs/52151920892) passed all four jobs (53 unit tests, compilation, JavaScript syntax, real HA 2025.12 and 2026.12 lifecycle, and desktop/mobile Chromium). The browser screenshots in the repository are from that successful run. An intervening browser run identified a help-icon accessible-heading regression that was corrected. The final release workflow reruns the full gates on the exact release commit; follow the Actions result for the authoritative final status.
 
 ## Remaining grouped validation (separate authorization)
 
