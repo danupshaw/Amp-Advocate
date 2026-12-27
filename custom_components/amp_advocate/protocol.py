@@ -21,9 +21,9 @@ class Spec:
 
 # XML-specific ranges/options are intersected with a conservative, source-confirmed wire map.
 SPECS = (
- Spec("input_mode","Input Mode","Inputs","SD","SD?","InputMode",(("Auto","AUTO"),("HDMI","HDMI"),("Digital","DIGITAL"),("Analog","ANALOG")),sensitive="Changing audio input mode can interrupt the current signal."),
+ Spec("input_mode","Input Mode","Overview","SD","SD?","InputMode",(("Auto","AUTO"),("HDMI","HDMI"),("Digital","DIGITAL"),("Analog","ANALOG")),sensitive="Changing audio input mode can interrupt the current signal."),
  Spec("auro_preset","Auro-Matic Preset","Sound","PSAUROPR","PSAUROPR ?","AuroMatic3DPreset",(("Small","SMA"),("Medium","MED"),("Large","LAR"),("Movie","MOV"),("Speech","SPE")),context=("AURO",)),
- Spec("auro_strength","Auro-Matic Strength","Sound","PSAUROST","PSAUROST ?","AuroMatic3DStrength",numeric=(0,15,1,0,2),context=("AURO",),read_only=True),
+ Spec("auro_strength","Auro-Matic Strength","Sound","PSAUROST","PSAUROST ?","AuroMatic3DStrength",numeric=(0,15,1,0,2),context=("AURO",)),
  Spec("auro_mode","Auro-3D Mode","Sound","PSAUROMODE","PSAUROMODE ?","Auro3DMode",(("Direct","DRCT"),("Channel Expansion","EXP")),context=("AURO",)),
  Spec("center_spread","Center Spread","Sound","PSCES","PSCES ?","CenterSpread",(("On","ON"),("Off","OFF")),context=("DOLBY","DSUR")),
  Spec("neural","DTS Neural:X","Sound","PSNEURAL","PSNEURAL ?","DTSNeuralX",(("On","ON"),("Off","OFF")),context=("DTS","NEURAL")),
@@ -44,6 +44,8 @@ SPECS = (
  Spec("treble","Treble","Equalization","PSTRE","PSTRE ?","Treble",numeric=(-6,6,1,50,2),unit="dB",read_only=True),
  Spec("subwoofer","Subwoofer","Speakers","PSSWR","PSSWR ?","Subwoofer",(("On","ON"),("Off","OFF"))),
  Spec("front_ab","Front A/B","Speakers","PSFRONT","PSFRONT?","SpeakerAB",(("Speaker A","SPA"),("Speaker B","SPB"),("Speaker A+B","A+B")),sensitive="Changes the connected speaker output routing."),
+ Spec("hardware_limit","Receiver volume limit","Amplifier settings","SSVCTZMALIM","SSVCTZMA ?","VolumeLimit",(("Off","OFF"),("-20 dB","60"),("-10 dB","70"),("0 dB","80")),read_only=True),
+ Spec("quick_recall","Quick Select","Remote","MSQUICK","MSQUICK ?","__quick__",tuple((str(i),str(i)) for i in range(1,5)),sensitive="Recalls stored receiver settings, potentially including source, sound mode and volume. Lower volume first if needed; a preset may override it."),
  Spec("monitor","HDMI Monitor Output","Video","VSMONI","VSMONI ?","HdmiVideoOut",(("Auto(Dual)","AUTO"),("TV 1","1"),("TV 2","2")),sensitive="May interrupt video output."),
  Spec("hdmi_audio","HDMI Audio Output","Video","VSAUDIO","VSAUDIO ?","HdmiAudioOut",(("AVR","AMP"),("TV","TV")),sensitive="May reroute audio away from the amplifier."),
  Spec("video_processing","Video Processing","Video","VSVPM","VSVPM ?","VideoMode",(("Auto","AUTO"),("Game","GAME"),("Movie","MOVI"),("Bypass","BYP")),sensitive="May interrupt video."),
@@ -67,16 +69,19 @@ BLOCKS={"speaker_distances":("Speaker distances","Speakers","SSSDE ?","SSSDE"),
         "crossovers":("Crossovers","Speakers","SSCFR ?","SSCFR"),
         "calibration":("Calibration levels","Speakers","SSLEV ?","SSLEV"),
         "speaker_config":("Speaker configuration","Speakers","SSSPC ?","SSSPC"),
-        "input_names":("Input names","Inputs","SSFUN ?","SSFUN"),
-        "input_visibility":("Input visibility","Inputs","SSSOD ?","SSSOD"),
-        "sample_rate":("Sample rate","Diagnostics","SSINFAISFSV ?","SSINFAISFSV"),
-        "input_format":("Input channel format","Diagnostics","SSINFAISFOR ?","SSINFAISFOR")}
+        "input_names":("Input names","Overview","SSFUN ?","SSFUN"),
+        "input_visibility":("Input visibility","Overview","SSSOD ?","SSSOD"),
+        "sample_rate":("Sample rate","Amplifier settings","SSINFAISFSV ?","SSINFAISFSV"),
+        "input_format":("Input channel format","Amplifier settings","SSINFAISFOR ?","SSINFAISFOR")}
 
 def parse_advertisement(xml):
     if not isinstance(xml,str) or len(xml)>1_500_000 or "<!DOCTYPE" in xml.upper() or "<!ENTITY" in xml.upper():
         raise Invalid("Invalid receiver capability document.")
     root=ET.fromstring(xml)
     nodes={}
+    qs=root.find(".//QuickSelect")
+    if qs is not None and qs.findtext("SetQuickSelect")=="1" and qs.findtext("MaxQuickSelect")=="4":
+        nodes["__quick__"]={"options":["1","2","3","4"],"bounds":[]}
     count=root.findtext(".//DeviceZones")
     if count and count.isdecimal() and 1<=int(count)<=4:
         nodes["__zones__"]={"count":int(count)}
@@ -107,6 +112,8 @@ def decode(s, line):
             return n if s.numeric[0]<=n<=s.numeric[1] else None
         except ValueError: return None
     values={wire:label for label,wire in s.choices}
+    if s.key=="quick_recall":values["0"]="None"
+    if s.key=="hardware_limit" and val.isdecimal():val=str(int(val))
     if s.key=="input_mode": values.update({"ARC":"ARC","EARC":"eARC","7.1CH IN":"7.1CH IN","NO":"No input"})
     return values.get(val)
 
@@ -126,20 +133,21 @@ def describe(s, value, advertised, mode, fresh, connected):
             lo=max(lo,bounds[0]);hi=min(hi,bounds[1]);step=max(step,bounds[2])
         else: writable=False
         if lo>hi: writable=False
+        if s.key=="auro_strength" and bounds!=[0,15,1]:writable=False
     else:
         lo=hi=step=None
         writable=writable and bool(a.get("options")) and bool(options)
-    return Capability(s.key,s.label,["Overview",s.page] if s.key=="input_mode" else [s.page],
+    return Capability(s.key,s.label,["Overview"] if s.key=="input_mode" else ["Video","Remote"] if s.key=="monitor" else [s.page],
        "number" if s.numeric else "select",value,writable=writable,
        status="available" if available else ("unverified" if value is None else "unavailable"),
        evidence="receiver report + advertisement" if value is not None and a else ("receiver report" if value is not None else "research candidate"),
        transport="Shared Telnet",options=options,minimum=lo,maximum=hi,step=step,unit=s.unit,
        risk="sensitive" if s.sensitive else "routine",consequence=s.sensitive,zone=s.zone,
-       detail="Wire mapping requires hardware validation." if s.read_only else ("Unavailable in current sound mode." if not context_ok else ""))
+       detail="Reported setting; no setter exposed." if s.read_only else ("Unavailable in current sound mode." if not context_ok else ""))
 
 def encode(s, capability, value):
     capability.validate(value)
     if s.read_only: raise Invalid("Mapping requires hardware validation.")
     wire=f"{int(value+s.numeric[3]):0{s.numeric[4]}d}" if s.numeric else dict(s.choices)[value]
-    join="" if s.prefix in {"SD","VSMONI","VSVPM","PSCINEMA EQ."} else " "
+    join="" if s.prefix in {"SD","VSMONI","VSVPM","PSCINEMA EQ.","MSQUICK"} else " "
     return s.prefix+join+wire

@@ -3,7 +3,7 @@ from dataclasses import dataclass, asdict, field
 import math
 import re
 
-PAGES = ("Overview", "Sound", "Equalization", "Speakers", "Zones", "Inputs", "Video", "Remote", "Diagnostics", "Amplifier settings")
+PAGES = ("Overview", "Sound", "Equalization", "Speakers", "Zones", "Video", "Remote", "Automation", "Display", "Amplifier settings")
 UNKNOWN = (None, "unknown", "unavailable")
 RISKS = {"routine", "sensitive", "destructive"}
 class Invalid(ValueError):
@@ -71,4 +71,8 @@ def text_value(value, limit=120):
     return value.strip()
 
 def available_pages(capabilities):
-    return [p for p in PAGES if p in ("Overview","Diagnostics","Amplifier settings") or any(p in c.pages for c in capabilities)]
+    return [p for p in PAGES if p in ("Overview","Amplifier settings") or any(p in c.pages for c in capabilities)]
+
+
+def migrate_page(page):
+    return {"Inputs":"Overview","Sources":"Overview","Diagnostics":"Amplifier settings"}.get(page,page)

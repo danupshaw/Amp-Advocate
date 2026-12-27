@@ -58,15 +58,15 @@ jobs:
             pip install "homeassistant==${{ matrix.ha }}"
           fi
       - run: PYTHONPATH=. python tests/ha_smoke.py
-  owner-release-v010:
+  owner-release-v020:
     # One-time owner-authorized release, not a standing publish-on-push policy.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danupshaw/Amp-Advocate' && github.event.head_commit.message == 'Release v0.1.0 for owner testing'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danupshaw/Amp-Advocate' && github.event.head_commit.message == 'Release v0.2.0 for owner testing'
     needs: [offline, browser, ha-lifecycle]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: amp-advocate-owner-release-v0.1.0
+      group: amp-advocate-owner-release-v0.2.0
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -81,29 +81,29 @@ jobs:
           from pathlib import Path
           manifest = json.loads(Path("custom_components/amp_advocate/manifest.json").read_text())
           hacs = json.loads(Path("hacs.json").read_text())
-          assert manifest["version"] == "0.1.0" and manifest["domain"] == "amp_advocate"
+          assert manifest["version"] == "0.2.0" and manifest["domain"] == "amp_advocate"
           assert hacs["name"] == manifest["name"] == "Amp Advocate"
-          assert Path("docs/release-notes-v0.1.0.md").read_text().strip() in Path("README.md").read_text()
+          assert Path("docs/release-notes-v0.2.0.md").read_text().strip() in Path("README.md").read_text()
           PY
-          git archive --format=zip --output="$RUNNER_TEMP/Amp-Advocate-v0.1.0.zip" "$GITHUB_SHA" custom_components/amp_advocate
+          git archive --format=zip --output="$RUNNER_TEMP/Amp-Advocate-v0.2.0.zip" "$GITHUB_SHA" custom_components/amp_advocate
           cd "$RUNNER_TEMP"
-          unzip -t Amp-Advocate-v0.1.0.zip
-          sha256sum Amp-Advocate-v0.1.0.zip > SHA256SUMS
+          unzip -t Amp-Advocate-v0.2.0.zip
+          sha256sum Amp-Advocate-v0.2.0.zip > SHA256SUMS
       - name: Publish regular numbered release of tested commit
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v0.2.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Release already exists; refusing to overwrite it.' >&2
             exit 1
           fi
-          gh release create v0.1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Amp Advocate v0.1.0' --notes-file docs/release-notes-v0.1.0.md --latest "$RUNNER_TEMP/Amp-Advocate-v0.1.0.zip" "$RUNNER_TEMP/SHA256SUMS"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.0" --jq '.object.sha')" = "$GITHUB_SHA"
-          gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url,assets --jq 'select(.tagName == "v0.1.0" and .isDraft == false and .isPrerelease == false and (.assets | length) == 2)'
+          gh release create v0.2.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Amp Advocate v0.2.0' --notes-file docs/release-notes-v0.2.0.md --latest "$RUNNER_TEMP/Amp-Advocate-v0.2.0.zip" "$RUNNER_TEMP/SHA256SUMS"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.2.0" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh release view v0.2.0 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url,assets --jq 'select(.tagName == "v0.2.0" and .isDraft == false and .isPrerelease == false and (.assets | length) == 2)'
           mkdir -p "$RUNNER_TEMP/release-check"
-          gh release download v0.1.0 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-check"
-          cmp "$RUNNER_TEMP/Amp-Advocate-v0.1.0.zip" "$RUNNER_TEMP/release-check/Amp-Advocate-v0.1.0.zip"
+          gh release download v0.2.0 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-check"
+          cmp "$RUNNER_TEMP/Amp-Advocate-v0.2.0.zip" "$RUNNER_TEMP/release-check/Amp-Advocate-v0.2.0.zip"
           cd "$RUNNER_TEMP/release-check"
           sha256sum -c SHA256SUMS

@@ -5,15 +5,16 @@ from homeassistant.core import callback
 from .model import Capability, Invalid, same, UNKNOWN
 from . import protocol, setup_api, speaker_setup
 from .entities import FAB, build_entity, media_caps, native_action, role, resolve_ref, stable_id, SENSITIVE, OVERVIEW, READONLY_ACTIONS
+from .device_profiles import lookup, profile, duration_minutes, max_safe_percent, detent_percent
 from .mqtt_profile import decode as mqtt_decode, encode as mqtt_encode
 
-REMOTE={"up":("Up","async_cursor_up"),"down":("Down","async_cursor_down"),"left":("Left","async_cursor_left"),"right":("Right","async_cursor_right"),"enter":("Enter","async_cursor_enter"),"back":("Back","async_back"),"setup":("Setup","async_settings_menu"),"info":("Information","async_info"),"options":("Option","async_options"),"channel":("Channel level","async_channel_level_adjust")}
+REMOTE={"up":("Up","async_cursor_up"),"down":("Down","async_cursor_down"),"left":("Left","async_cursor_left"),"right":("Right","async_cursor_right"),"enter":("Enter","async_cursor_enter"),"back":("Back","async_back"),"setup":("Setup","async_settings_menu"),"info":("Information","async_info"),"options":("Option","async_options")}
 
 class Adapter:
     def __init__(self,runtime,config):
         self.runtime=runtime; self.hass=runtime.hass; self.config=config
         self.lock=asyncio.Lock(); self.last_command=0; self.last_refresh=0; self.results={}
-        self.targets={}; self.latency=None;self.snapshots={}
+        self.targets={}; self.latency=None;self.snapshots={};self.feedback={};self.refresh_report={}
     def entities(self):
         return self.runtime.device_entities(self.config)
     def caps(self): return []
@@ -29,14 +30,17 @@ class Adapter:
         if not live or live.entity_id!=old.entity_id: raise Invalid("Target changed. Refresh first.")
         d,s,p=native_action(live,c,value)
         if not self.hass.services.has_service(d,s): raise Invalid("Home Assistant action is unavailable.")
-        before=self.hass.states.get(live.entity_id)
+        feedback=self.feedback.get(c.id,live)
+        before=self.hass.states.get(feedback.entity_id)
         await self.hass.services.async_call(d,s,p,blocking=True,context=context)
-        end=time.monotonic()+5
+        if c.kind=="button":return "sent — one-shot action, no independent readback"
+        expected=detent_percent(value) if c.semantic in ("volume","startup_volume") and isinstance(self,EntityAdapter) and getattr(self,"mc331",False) else value
+        end=time.monotonic()+(17 if c.semantic=="power" and getattr(self,"mc331",False) else 10)
         while time.monotonic()<end:
-            current=self.hass.states.get(live.entity_id)
+            current=self.hass.states.get(feedback.entity_id)
             fresh=current is not None and (before is None or current.last_updated>before.last_updated)
             cap=next((x for x in self.caps() if x.id==c.id),None)
-            if fresh and cap and same(cap.value,value,c.step):
+            if fresh and cap and same(cap.value,expected,c.step):
                 return "reported by Home Assistant"
             await asyncio.sleep(.2)
         return "unconfirmed — no matching new state"
@@ -48,23 +52,76 @@ class Adapter:
 class EntityAdapter(Adapter):
     """Explicitly enrolled MQTT-discovered HA device and selected native controls."""
     def caps(self):
-        self.targets={};result=[]
+        self.targets={};self.feedback={};result=[]
         entries=self.entities()
+        device=self.runtime.device(self.config)
+        mc=bool(device and profile(device,entries));self.mc331=mc
+        roles=lookup(entries) if mc else {}
+        def state_for(role):
+            e=roles.get(role)
+            return self.hass.states.get(e.entity_id) if e else None
+        def state_value(role):
+            state=state_for(role);return state.state if state else None
+        confidence=next((self.hass.states.get(e.entity_id) for e in entries if e.domain=="binary_sensor" and e.unique_id.endswith("_remote_enabled")),None) if mc else None
         for row in self.config.get("entities",[]):
             e=resolve_ref(entries,row["ref"])
             if not e: continue
             pages=[row["page"]]
+            semantic=row.get("semantic","")
+            if semantic in ("source","power","mute","volume") and "Overview" in pages:pages.append("Remote")
             if e.domain=="media_player":
                 caps=media_caps(e,self.hass.states.get(e.entity_id),"Main",self.config["volume_limit"])
                 for c in caps: self.targets[c.id]=e
                 result.extend(caps);continue
             c=build_entity(e,self.hass.states.get(e.entity_id),row["label"],pages,
-               risk="sensitive" if e.domain in ("switch","number","select") and row.get("risk")!="routine" else "routine",
+               risk="sensitive" if e.domain in ("switch","number","select","button","text") and row.get("risk")!="routine" else "routine",
                consequence=row.get("consequence","May change amplifier operation."),key=row.get("label","").lower(),max_volume=self.config["volume_limit"])
             if c.kind=="number" and "volume" in row["label"].lower() and c.maximum is not None:
                 # Explicitly configured controls with non-percent ranges cannot use a guessed limit.
-                if c.minimum==0 and c.maximum==100:c.maximum=min(c.maximum,self.config["volume_limit"])
+                if c.minimum==0 and c.maximum==100 and ("volume"==semantic or "volume"==row["label"].casefold() or c.unit=="%"):c.maximum=min(c.maximum,self.config["volume_limit"])
                 else: c.risk="sensitive";c.consequence="Changes the amplifier output level; verify its safe range."
+            c.semantic=semantic or ("volume" if c.kind=="number" and row["label"].casefold() in ("volume","master volume") else "source" if c.kind=="select" and row["label"].casefold() in ("source","input source") else "")
+            if mc and semantic:
+                c.detail=row["consequence"]
+                if semantic in ("power","volume","mute","source","next_input","mode_correction") and (not confidence or confidence.state!="on"):
+                    c.writable=False;c.detail="Controller remote controls disabled or confidence unavailable."
+                verified_power=state_value("power_evidence")
+                if semantic=="power":
+                    # The switch intentionally reflects pending intent, not necessarily physical power.
+                    actual=True if verified_power=="On" else False if verified_power in ("Off (standby)","Off (unpowered)") else None
+                    c.writable=c.writable and actual is not None and c.value==actual and verified_power!="Off (unpowered)"
+                    c.value=actual
+                    if roles.get("power_evidence"):self.feedback[c.id]=roles["power_evidence"]
+                if semantic in ("volume","mute","source","next_input") and verified_power!="On":
+                    c.writable=False
+                if semantic=="volume":
+                    c.unit="%";c.maximum=min(c.maximum,max_safe_percent(self.config["volume_limit"])) if c.maximum is not None else None
+                    # Unknown live volume must never become an invented slider value.
+                    if c.value is None:c.writable=False
+                if semantic=="source":
+                    # MQTT select may report the requested destination; show detected input only.
+                    reported=state_value("audio_input")
+                    c.value=reported if reported in c.options else None
+                    if c.value is None:c.writable=False
+                    if roles.get("audio_input"):self.feedback[c.id]=roles["audio_input"]
+                if semantic=="startup_volume":
+                    c.maximum=min(c.maximum,max_safe_percent(self.config["volume_limit"])) if c.maximum is not None else None
+                    c.writable=c.writable and state_value("startup_behavior")=="Choose"
+                if semantic=="wrap_timer":
+                    state=self.hass.states.get(e.entity_id)
+                    c.kind="number";c.value=duration_minutes(state.state if state else None);c.minimum=15;c.maximum=10080;c.step=15;c.unit="min"
+                    c.writable=c.value is not None;c.status="available" if c.writable else "unavailable"
+            if row.get("state_ref"):
+                feedback=resolve_ref(entries,row["state_ref"])
+                if feedback:
+                    self.feedback[c.id]=feedback
+                    state=self.hass.states.get(feedback.entity_id)
+                    value=state.state if state and state.state not in UNKNOWN else None
+                    if c.kind=="toggle":value=value=="on" if value in ("on","off") else None
+                    elif c.kind=="number":
+                        try:value=float(value)
+                        except (TypeError,ValueError):value=None
+                    c.value=value;c.writable=c.writable and value is not None
             self.targets[c.id]=e;result.append(c)
         return self.enrich(result)
     async def send(self,c,value,context): return await self.native_send(c,value,context)
@@ -142,11 +199,11 @@ class FabAdapter(Adapter):
             else:pages=[page]
             if key in ("input_signal","active_speakers"):pages=list(dict.fromkeys(pages+["Speakers","Overview"]))
             if key=="sound_mode" and state and state.state not in UNKNOWN:mode=state.state
-            if key in ("sound_mode","sound_category"):pages=list(dict.fromkeys(pages+["Remote"]))
+            if key in ("sound_category","sleep_timer"):pages=list(dict.fromkeys(pages+["Remote"]))
             # Per-channel controls associated with exact upstream unique IDs, never infer enabled speakers.
             zone="Zone2" if e.unique_id.startswith(base+"_zone2") else "Zone3" if e.unique_id.startswith(base+"_zone3") else "Main"
             if zone!="Main":pages=["Zones"]
-            c=build_entity(e,state,label,pages,zone=zone,key=key,risk="sensitive" if key in SENSITIVE else "routine",consequence=SENSITIVE.get(key,""))
+            c=build_entity(e,state,label,pages,zone=zone,key=key,risk="sensitive" if key in SENSITIVE else "routine",consequence=SENSITIVE.get(key,""),max_volume=self.config["volume_limit"])
             c.semantic=key
             if e.domain=="number" and e.unique_id.endswith("_volume"):c.group="Source-dependent channel trims"
             # Upstream quick/smart preset state is optimistic and may unexpectedly recall volume.
@@ -158,23 +215,37 @@ class FabAdapter(Adapter):
         self.attach()
         result,main,mode=self.native_caps()
         # Context invalidation: neither stale mode nor old replies can enable commands.
-        signature=(main.state,main.attributes.get("source"),mode) if main else None
+        signature=(main.state,main.attributes.get("source"),mode,tuple((c.semantic,c.value) for c in result if c.semantic in ("input_signal","audio_format","speaker_preset"))) if main else None
         if signature!=self.context_signature:
             self.context_signature=signature;self.values.clear();self.blocks.clear();self.block_at.clear();self.setup_docs.clear();self.setup_at.clear();self.eq_choices={}
         online=bool(main and main.state not in UNKNOWN and main.state not in ("off","standby"))
         connected=bool(self.receiver and getattr(self.receiver,"telnet_healthy",False) and online)
         now=time.monotonic()
+        hardware,at=self.values.get("hardware_limit",(None,0))
+        if connected and now-at<120 and hardware in {"-20 dB","-10 dB","0 dB"}:
+            for cap in result:
+                if cap.zone=="Main" and cap.semantic=="volume":cap.maximum=min(cap.maximum,{"-20 dB":60,"-10 dB":70,"0 dB":80}[hardware])
         native_keys={role(e,self.entry().unique_id or self.entry().entry_id)[0] for e in self.targets.values()} if self.entry() else set()
         for s in protocol.SPECS:
             if s.zone!="Main" and not any(c.zone==s.zone for c in result):continue
-            if s.key in native_keys or (s.key=="drc" and "drc" in native_keys) or (s.key=="restorer" and "audio_restorer" in native_keys) or (s.key=="dialog_enhancer" and "dialog_enhancer" in native_keys):continue
+            if s.key in native_keys and s.key!="quick_recall" or (s.key=="drc" and "drc" in native_keys) or (s.key=="restorer" and "audio_restorer" in native_keys) or (s.key=="dialog_enhancer" and "dialog_enhancer" in native_keys):continue
             value,at=self.values.get(s.key,(None,0))
             c=protocol.describe(s,value,self.advertised,mode,now-at<120,connected)
             # Hide unknown candidates from control pages; Diagnostics still lists them.
             if value is not None:
+                if s.key=="quick_recall":
+                    # Recalled presets can contain their own volume; no way to inspect stored volume.
+                    c.writable=c.writable and self.config["volume_limit"]==100
+                    c.detail="Recall only; saved source, sound mode and possibly volume may change. Disabled when an application limit below 100% is set."
+                if s.key in ("auro_preset","auro_strength","auro_mode"):
+                    signal=" ".join(str(x.value) for x in result if x.semantic in ("audio_format","input_signal")).upper()
+                    # Explicit native AURO signal required for native decoding mode;
+                    # preset/strength are upmix controls, not native-height decoding.
+                    if s.key=="auro_mode" and ("AURO" not in signal or "SURROUND" in mode.upper()):c.writable=False
+                    if s.key!="auro_mode" and "AURO" in signal:c.writable=False
                 result.append(c)
                 if s.key=="input_mode":
-                    result.append(Capability("input_detected","Reported audio input mode",["Overview","Inputs"],"readout",value,status=c.status,transport=c.transport,evidence=c.evidence,detail="ARC/eARC indicates the receiver’s reported connection, not a separate source."))
+                    result.append(Capability("input_detected","Reported audio input mode",["Overview"],"readout",value,status=c.status,transport=c.transport,evidence=c.evidence,detail="ARC/eARC indicates the receiver’s reported connection, not a separate source."))
         for key,lines in self.blocks.items():
             label,page,_,_=protocol.BLOCKS[key]
             if lines and key not in ("speaker_config","speaker_distances","calibration","crossovers"):result.append(Capability(key,label,[page],"readout"," · ".join(lines),status="available" if connected and now-self.block_at.get(key,0)<120 else "unavailable",evidence="receiver report",transport="Shared Telnet",detail="Read-only receiver report."))
@@ -183,7 +254,7 @@ class FabAdapter(Adapter):
         for z in range(2,min(zones,3)+1):
             name=f"Zone{z}"
             if not any(c.zone==name for c in result):
-                result.append(Capability("unconfigured:"+name,name,["Zones","Diagnostics"],"readout","Not configured in TheFab21",status="unavailable",zone=name,transport="Deviceinfo.xml",evidence="receiver advertised zone count",detail="Enable the supported zone in the underlying integration options, then refresh discovery."))
+                result.append(Capability("unconfigured:"+name,name,["Zones","Amplifier settings"],"readout","Not configured in TheFab21",status="unavailable",zone=name,transport="Deviceinfo.xml",evidence="receiver advertised zone count",detail="Enable the supported zone in the underlying integration options, then refresh discovery."))
         result.extend(self.setup_caps(connected))
         scaps,self.speaker_targets=speaker_setup.settings(self.blocks,self.setup_docs,connected and self.config.get("advanced",False))
         for c in scaps:
@@ -222,12 +293,15 @@ class FabAdapter(Adapter):
         finally:self.pending=None
     async def refresh(self,page=None,channel=None):
         self.caps()
-        if not self.receiver or not getattr(self.receiver,"telnet_healthy",False):return
+        if not self.receiver or not getattr(self.receiver,"telnet_healthy",False):
+            self.refresh_report={"connection":"Shared receiver connection unavailable; Home Assistant entity state remains usable."}
+            return
         if time.monotonic()-self.last_refresh<3:raise Invalid("Please wait before refreshing receiver capabilities again.")
         self.last_refresh=time.monotonic()
         start=time.monotonic();receiver=self.receiver;coord=self.coordinator
+        self.refresh_report={"connection":"Shared connection available","optional_missing":[],"responded":[]}
         async with coord.command_lock:
-            if not self.advertised or page in (None,"Overview","Diagnostics"):
+            if not self.advertised or page in (None,"Overview","Amplifier settings"):
                 try:
                     xml=await asyncio.wait_for(receiver.async_get_command("/goform/Deviceinfo.xml"),5)
                     self.advertised=protocol.parse_advertisement(xml)
@@ -236,21 +310,24 @@ class FabAdapter(Adapter):
             _,main,mode=self.native_caps()
             if not main or main.state in (*UNKNOWN,"off","standby"):return
             for s in protocol.SPECS:
-                if page not in (None,"Diagnostics","Overview") and s.page!=page:continue
+                if page not in (None,"Amplifier settings","Overview") and s.page!=page:continue
                 if s.zone!="Main" and not any(c.zone==s.zone for c in self.native_caps()[0]):continue
                 if s.context and not any(x in mode.upper() for x in s.context):continue
-                if s.xml not in self.advertised and s.key not in {"input_mode","dimmer","center_spread","neural","virtualizer","cinema_eq","loudness","lfc","monitor","hdmi_audio"}:continue
+                if s.xml not in self.advertised and s.key not in {"input_mode","dimmer","center_spread","neural","virtualizer","cinema_eq","loudness","lfc","monitor","hdmi_audio","quick_recall","hardware_limit"}:continue
                 if self.receiver is not receiver:break
-                try:await self.ask(s)
-                except Exception:break
+                try:
+                    value=await self.ask(s)
+                    self.refresh_report["responded" if value is not None else "optional_missing"].append(s.key)
+                except Exception:
+                    self.refresh_report["optional_missing"].append(s.key);break
                 await asyncio.sleep(.12)
             # bounded multiline read-only reports, only on explicit refresh
             for key,(_,block_page,query,_) in protocol.BLOCKS.items():
-                if page not in (None,"Diagnostics","Overview",block_page):continue
+                if page not in (None,"Amplifier settings","Overview",block_page):continue
                 if self.receiver is not receiver:break
                 try:await self.ask_block(key)
                 except Exception:break
-            if page in ("Video","Equalization","Speakers","Inputs","Diagnostics"):
+            if page in ("Video","Equalization","Speakers","Overview","Amplifier settings","Sound"):
                 await self.setup_refresh(page,channel)
         self.latency=round(time.monotonic()-start,2)
     async def setup_request(self,section,index,*,channel=None,payload=None):
@@ -289,8 +366,8 @@ class FabAdapter(Adapter):
 
     async def setup_refresh(self,page,channel=None):
         groups={"Video":[("video",i) for i in (1,3,4,7,11,14)],"Equalization":[("audio",i) for i in (1,9,10)],
-                "Speakers":[("speakers",i) for i in (1,4,6,15,17)],"Inputs":[("globals",7)],
-                "Diagnostics":[("general",12)]}
+                "Speakers":[("speakers",i) for i in (1,4,6,15,17)],"Overview":[("globals",7)],
+                "Amplifier settings":[("general",12)]}
         for section,index in groups.get(page,[]):
             try:
                 if (section,index)==("audio",10):
@@ -327,7 +404,7 @@ class FabAdapter(Adapter):
         if doc is not None and doc.tag=="Information":
             for tag,label in (("Version","Receiver firmware"),("DTSVersion","DTS firmware")):
                 v=doc.findtext("Firmware/"+tag)
-                if v:result.append(Capability("web:firmware:"+tag,label,["Diagnostics"],"readout",v[:80],status="available",transport="Local setup API",evidence="receiver setup report"))
+                if v:result.append(Capability("web:firmware:"+tag,label,["Amplifier settings"],"readout",v[:80],status="available",transport="Local setup API",evidence="receiver setup report"))
         for c in result:
             if not connected:
                 c.status="unavailable";c.writable=False
@@ -406,6 +483,8 @@ class FabAdapter(Adapter):
             if actual is None or not same(actual.value,c.value):raise Invalid("Capability changed. Refresh and review again.")
             reported_before=await self.ask(s)
             if not same(reported_before,actual.value,actual.step):raise Invalid("Receiver state changed or is unconfirmed. Refresh again.")
+            actual=next((x for x in self.caps() if x.id==c.id),None)
+            if not actual or not same(actual.value,c.value):raise Invalid("Receiver context changed; refresh again.")
             command=protocol.encode(s,actual,value)
             if c.risk=="sensitive":self.snapshots[c.id]=c.value
             await r.async_send_telnet_commands(command)
@@ -451,7 +530,7 @@ class TopicAdapter(Adapter):
             maximum=c.get("maximum")
             if c["kind"]=="number" and ("volume" in c["id"].lower() or "volume" in c["label"].lower()) and c.get("minimum")==0 and c.get("unit")=="%":
                 maximum=min(maximum,self.config["volume_limit"])
-            result.append(Capability(c["id"],c["label"],[c["page"]],c["kind"],value,writable=bool(online and dep_ok and c.get("command_topic") and not retained),status="available" if online and dep_ok else "unavailable",evidence="MQTT state report",transport="HA MQTT subscription",options=c.get("options",[]),minimum=c.get("minimum"),maximum=maximum,step=c.get("step"),unit=c.get("unit",""),risk=c["risk"],consequence=c.get("consequence",""),detail="Retained value; waiting for fresh report." if retained else ""))
+            result.append(Capability(c["id"],c["label"],[c["page"]]+(["Remote"] if c["page"]=="Overview" and c["id"] in ("power","volume","mute","source") else []),c["kind"],value,writable=bool(online and dep_ok and c.get("command_topic") and not retained),status="available" if online and dep_ok else "unavailable",evidence="MQTT state report",transport="HA MQTT subscription",options=c.get("options",[]),minimum=c.get("minimum"),maximum=maximum,step=c.get("step"),unit=c.get("unit",""),risk=c["risk"],consequence=c.get("consequence",""),semantic=c["id"] if c["id"] in ("power","volume","mute","source","sound_mode","sound_category") else "",detail="Retained value; waiting for fresh report." if retained else ""))
         return self.enrich(result)
     async def send(self,c,value,context):
         from homeassistant.components import mqtt

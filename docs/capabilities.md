@@ -1,4 +1,4 @@
-# Capability matrix — v0.1.0 development candidate
+# Capability matrix — v0.2.0
 
 **Evidence levels:** E = existing registered HA entity/service; S = reviewed upstream source; D = documented candidate; A = advertised by a receiver or captured fixture; R = live receiver report required at runtime; H = physical setter/readback validation. Offline tests are not H. A missing response is unknown, not proof of non-support.
 
@@ -7,10 +7,10 @@
 | Overview: power, source, volume, mute, sound mode | E | E | Exact enrolled main media player; supported-feature flags and current availability; volume ceiling |
 | Input Mode (separate from source) | R | conditional | SD, advertised options + fresh response; ARC/eARC indication is read-only; sensitive |
 | Sound category and mode | E | E | Existing selects/media player; actual advertised choices |
-| Quick/Smart Select | E | no | Preset recalls can change volume; safe recall verification pending |
+| Quick/Smart Select | E/R | conditional | MSQUICK 1–4 recall only, advertised four presets and fresh reported state; confirmation; disabled below application limit 100%; stored volume not inspectable |
 | Audio input/format, active speakers, video info | E | no | Existing diagnostic sensors and sample rate/channel format read queries where exposed; no inferred upmix attribution |
 | Auro-Matic Preset / Auro-3D Mode | R | conditional | PSAUROPR / PSAUROMODE, separate options, Auro context |
-| Auro-Matic Strength | R | no | PSAUROST; captured 0–15 advertised range; installed library's 1–16 conflict, main branch source 00–15; retain read-only until physical mapping is checked |
+| Auro-Matic Strength | R | conditional | PSAUROST 00–15; only exact 0–15/step 1 advertisement and fresh applicable receiver response; live write not verified |
 | Center Spread / Neural:X / Speaker Virtualizer | R | conditional | PSCES / PSNEURAL / PSSPV; mode-gated |
 | Cinema EQ / Loudness Management | R | conditional | PSCINEMA EQ. / PSLOM; advertisement + fresh state |
 | Dialogue Control / LFE / Bass Sync | R | conditional / LFE read only | PSDIC / PSLFE / PSBSC; numeric bounds require positive advertisement |
@@ -37,9 +37,9 @@
 | Video processing, Auto Lip Sync | R | conditional | VSVPM / SSHOSALS |
 | Audio delay, format, HDCP, resolution, HDR, color | E/R | E/conditional | Existing diagnostic sensors; per-input format/HDCP selectors only when explicit options advertised |
 | Front display brightness | R | conditional | DIM |
-| Remote navigation / setup / info / option / channel dialog | S | S | Existing receiver API, one-shot; no readback claim |
+| Remote navigation / setup / info / option | S | S | Existing receiver API, one-shot; no readback claim |
 | Diagnostics / refresh | E/R | n/a | Sanitized export omits IDs, names, addresses, state contents; bounded refresh |
-| MQTT entity-backed | E | E | One explicit device, selected stable entity refs |
+| MQTT entity-backed | E | E | One explicit device, selected stable entity refs and recognized MC331 automatic profile |
 | MQTT topic-based | R | conditional | Exact namespace/topics; non-retained fresh matching state, configured ranges and conditions |
 
 Conditional supplemental setters require the reviewed upstream runtime, healthy existing Telnet connection, available main zone, receiver advertisement and fresh current applicable state. Hardware validation is outstanding; do not infer support from this table. The bridge uses only fixed allowlisted commands, not generic remote command submission. Only display pages with relevant capabilities; unknown candidates appear in diagnostics.
@@ -52,3 +52,5 @@ Conditional supplemental setters require the reviewed upstream runtime, healthy 
 - Private companion capability audit: used as research guidance only; private inventory not redistributed.
 
 Setup API accesses only fixed allowlisted paths on the enrolled receiver’s private IP using the shared HA HTTP client; no redirects, no background polling, no unrestricted proxy. Local HTTP 11080 matches the existing integration; use a trusted LAN. Additional controls require a separate advanced-control opt-in, fresh response and backend validation.
+
+See [v0.2.0 evidence](v0.2.0-verification.md) for exact current verification levels and limits, including hardware volume-limit reads.

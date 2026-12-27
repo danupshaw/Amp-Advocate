@@ -28,7 +28,7 @@ class Model(unittest.TestCase):
         c=Capability("x","X",["Overview"],"toggle",False,writable=True,status="available",risk="destructive")
         with self.assertRaises(Invalid):c.validate(True)
     def test_pages(self):
-        self.assertEqual(available_pages([Capability("x","X",["Sound"])]),["Overview","Sound","Diagnostics","Amplifier settings"])
+        self.assertEqual(available_pages([Capability("x","X",["Sound"])]),["Overview","Sound","Amplifier settings"])
     def test_type_exactness(self):
         self.assertFalse(same(True,1));self.assertTrue(same(1,1.01,.5))
 class Protocol(unittest.TestCase):
@@ -49,7 +49,10 @@ class Protocol(unittest.TestCase):
         self.assertEqual(decode(s,"PSAUROST 15"),15)
         self.assertIsNone(decode(s,"PSAUROST 16"))
         c=describe(s,12,a,"AURO-3D",True,True)
-        self.assertFalse(c.writable)
+        self.assertTrue(c.writable)
+        self.assertEqual(encode(s,c,0),"PSAUROST 00")
+        self.assertEqual(encode(s,c,15),"PSAUROST 15")
+        self.assertFalse(describe(s,12,parse_advertisement(xml(s.xml,bounds=(1,16,1))),"AURO-3D",True,True).writable)
     def test_auro_context(self):
         s=BY_KEY["auro_preset"];a=parse_advertisement(xml(s.xml,["Small","Medium","Large","Movie","Speech"]))
         self.assertFalse(describe(s,"Small",a,"Stereo",True,True).writable)

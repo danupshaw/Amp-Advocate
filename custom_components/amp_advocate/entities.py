@@ -36,13 +36,14 @@ def role(e, base=""):
     elif key in VIDEO: page="Video"
     elif key in SPEAK or (e.domain=="number" and suffix.endswith("_volume")): page="Speakers"
     elif key in {"sleep_timer"}: page="Overview"
-    elif e.domain in {"sensor","binary_sensor"}: page="Diagnostics"
+    elif e.domain in {"sensor","binary_sensor"}: page="Amplifier settings"
     else: page="Overview"
     return key,page
-def build_entity(e,state,label,pages,*,zone="Main",risk="routine",consequence="",key=None,max_volume=65):
-    kind={"switch":"toggle","binary_sensor":"readout","select":"select","number":"number"}.get(e.domain,"readout")
+def build_entity(e,state,label,pages,*,zone="Main",risk="routine",consequence="",key=None,max_volume=100):
+    kind={"switch":"toggle","binary_sensor":"readout","select":"select","number":"number","button":"button"}.get(e.domain,"readout")
     attrs=state.attributes if state else {}
     value=state.state if state and state.state not in UNKNOWN else None
+    if kind=="button": value=None
     if kind=="toggle": value=value=="on" if value in ("on","off") else None
     if kind=="number":
         try: value=float(value)
@@ -52,26 +53,33 @@ def build_entity(e,state,label,pages,*,zone="Main",risk="routine",consequence=""
     if kind=="number" and any(x is None for x in (lo,hi,step)): value=None
     if kind=="number" and key and "volume" in key and attrs.get("unit_of_measurement")=="%": hi=min(hi,max_volume) if hi is not None else None
     online=state is not None and state.state!="unavailable"
-    return Capability(stable_id(e),label,pages,kind,value,writable=online and value is not None and kind!="readout" and (kind!="select" or bool(opts)),status="available" if online and value is not None else "unavailable",
+    return Capability(stable_id(e),label,pages,kind,value,readable=kind!="button",writable=online and (value is not None or kind=="button") and kind!="readout" and (kind!="select" or bool(opts)),status="available" if online and (value is not None or kind=="button") else "unavailable",
       options=opts,minimum=lo,maximum=hi,step=step,unit=attrs.get("unit_of_measurement","") or "",zone=zone,
       risk=risk,consequence=consequence,detail="Home Assistant reported state; not independent hardware verification.")
+def hardware_volume_limit(state):
+    attrs=state.attributes if state else {}
+    # HA media_player volume-level attributes are normalized to 0..1.
+    v=attrs.get("max_volume_level")
+    return v*100 if type(v) in (int,float) and 0<v<=1 else 100
+
 def media_caps(e,state,zone,max_volume):
     a=state.attributes if state else {}; online=state is not None and state.state not in UNKNOWN; features=a.get("supported_features",0)
     from homeassistant.components.media_player import MediaPlayerEntityFeature as F
     eid=stable_id(e)
     p=["Overview"] if zone=="Main" else ["Zones"]
     def c(k,label,kind,value,flag,**kwargs):
-        return Capability(eid+":"+k,label,p,kind,value,writable=bool(online and features&flag),status="available" if online else "unavailable",zone=zone,**kwargs)
+        return Capability(eid+":"+k,label,p,kind,value,writable=bool(online and features&flag),status="available" if online else "unavailable",zone=zone,semantic=k,**kwargs)
     v=a.get("volume_level")
     result=[c("power","Power","toggle",state.state not in ("off","standby") if online else None,F.TURN_ON|F.TURN_OFF),
-            c("volume","Master volume" if zone=="Main" else "Volume","number",round(v*100,2) if isinstance(v,(float,int)) else None,F.VOLUME_SET,minimum=0,maximum=max_volume,step=.5,unit="%"),
+            c("volume","Master volume" if zone=="Main" else "Volume","number",round(v*100,2) if isinstance(v,(float,int)) else None,F.VOLUME_SET,minimum=0,maximum=min(max_volume,hardware_volume_limit(state)),step=.5,unit="%"),
             c("mute","Mute","toggle",a.get("is_volume_muted"),F.VOLUME_MUTE),
             c("source","Input Source","select",a.get("source"),F.SELECT_SOURCE,options=list(a.get("source_list") or []))]
     if zone=="Main":
-        result[-1].pages=["Overview","Inputs","Remote"]
+        for cap in result:cap.pages=["Overview","Remote"]
+        result[-1].pages=["Overview","Remote"]
         # Prefer the upstream context-sensitive select entity when available.
         result.append(c("sound","Sound Mode","select",a.get("sound_mode"),F.SELECT_SOUND_MODE,options=list(a.get("sound_mode_list") or [])))
-        result[-1].pages=["Overview","Sound","Remote"]
+        result[-1].pages=["Overview","Sound"]
     for x in result:
         if x.kind=="select" and not x.options: x.writable=False
         if x.value is None and x.id.split(":")[-1]!="source": x.writable=False
@@ -87,5 +95,7 @@ def native_action(e,cap,value):
     elif d=="switch": service,params=("turn_on" if value else "turn_off"),{}
     elif d=="number": service,params="set_value",{"value":value}
     elif d=="select": service,params="select_option",{"option":value}
+    elif d=="button": service,params="press",{}
+    elif d=="text" and cap.semantic=="wrap_timer" and type(value) in (int,float) and 15<=value<=10080 and value%15==0:service,params="set_value",{"value":f"{int(value)} minutes"}
     else: raise Invalid("Entity is read-only.")
     return d,service,{"entity_id":e.entity_id,**params}

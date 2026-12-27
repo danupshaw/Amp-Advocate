@@ -1,6 +1,6 @@
 // Local, declarative profile editor. All fields are independently validated by
 // the integration on Save. No commands are sent from the configuration UI.
-export const pages=["Overview","Sound","Equalization","Speakers","Zones","Inputs","Video","Remote","Diagnostics"];
+export const pages=["Overview","Sound","Equalization","Speakers","Zones","Video","Remote","Automation","Display","Amplifier settings"];
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const opt=(v,t,s)=>'<option value="'+esc(v)+'" '+(s===v?"selected":"")+'>'+esc(t)+'</option>';
 const button=(action,label,i,j="")=>'<button data-action="'+action+'" data-i="'+i+'" data-j="'+j+'">'+esc(label)+'</button>';
@@ -33,7 +33,7 @@ export function stagePortable(cfg,uid){
  if(!Array.isArray(cfg.amplifiers)||cfg.amplifiers.length>40)throw Error("Invalid portable configuration.");
  const amps=cfg.amplifiers.map(c=>{
   if(!["denon","entity","mqtt"].includes(c.adapter)||typeof c.name!=="string")throw Error("Invalid portable amplifier.");
-  const row={id:uid(),name:c.name,adapter:c.adapter,hidden:!!c.hidden,default_page:c.default_page||"Overview",volume_limit:c.volume_limit??65,advanced:false,icon:c.icon||"amplifier"};
+  const row={id:uid(),name:c.name,adapter:c.adapter,hidden:!!c.hidden,default_page:c.default_page||"Overview",volume_limit:c.volume_limit??100,advanced:false,icon:c.icon||"amplifier"};
   if(c.adapter==="mqtt"){
    row.profile={namespace:"",stale_after:c.stale_after??300,controls:(c.profile_schema||[]).map(x=>{
     const {writable_requested,state_json,command_json,...spec}=x;

@@ -77,7 +77,10 @@ async def request(hass,connection,msg):
         if len(json.dumps(p,allow_nan=False))>150000:raise Invalid("Request is too large.")
         if op=="snapshot":result=r.snapshot()
         elif op=="config":result=r.config
-        elif op=="discover":result=r.discover()
+        elif op=="discover":result=r.discover(p.get("tier","confirmed"),p.get("include_existing",False) is True)
+        elif op=="players":result=r.players()
+        elif op=="pair":result=await r.pair(p["amp"],p.get("ref"))
+        elif op=="playback":result=await r.playback(p["amp"],p["action"],ctx)
         elif op=="save":result=await r.save(p)
         elif op=="prepare":result=r.prepare(p["amp"],p["capability"],p["value"],user)
         elif op=="command":result=await r.command(p["amp"],p["capability"],p["value"],user,ctx,p.get("token"))

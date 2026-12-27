@@ -27,7 +27,7 @@ class FakeAmp:
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.hass=NS(devices=NS(devices={}),entities=NS(),config_entries=NS(async_entries=lambda d:[]))
-        self.r=Runtime(self.hass,NS());self.r.runtime_version="0.1.0";self.a=FakeAmp("a",True);self.b=FakeAmp("b")
+        self.r=Runtime(self.hass,NS());self.r.runtime_version="0.2.0";self.a=FakeAmp("a",True);self.b=FakeAmp("b")
         self.r.adapters={"a":self.a,"b":self.b}
     async def asyncTearDown(self):
         if self.r.emit_handle:self.r.emit_handle.cancel()
@@ -125,7 +125,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.hass.config_entries.async_entries=lambda domain:[e for e in entries if e.domain==domain]
         self.hass.devices.async_get=lambda did:devs.get(did)
         try:
-            found=self.r.discover()
+            found=self.r.discover("advanced")
             self.assertEqual({(x["device_id"],x["adapter"]) for x in found},{("denon-1","denon"),("denon-2","denon"),("mqtt-1","entity")})
             cfg=defaults()
             cfg["amplifiers"]=[{"id":"amp"+str(i),"name":x["name"],"adapter":x["adapter"],"device_id":x["device_id"],"entities":[{"ref":x["entities"][0]["ref"],"page":"Overview","label":"Receiver"}] if x["entities"] else []} for i,x in enumerate(found)]

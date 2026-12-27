@@ -23,7 +23,7 @@ def validate_profile(profile):
         if not isinstance(i,str) or not ID.fullmatch(i) or i in seen: raise Invalid("Control IDs must be unique.")
         seen.add(i); kind=c.get("kind")
         if kind not in ("number","select","toggle","readout"): raise Invalid("Invalid control type.")
-        if c.get("page") not in PAGES[:-1]: raise Invalid("Invalid page.")
+        if c.get("page") not in PAGES: raise Invalid("Invalid page.")
         label=text_value(c.get("label")); st=topic(c.get("state_topic"),prefix); states.add(st)
         cmd=c.get("command_topic")
         if cmd is not None:

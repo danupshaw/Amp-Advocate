@@ -28,7 +28,7 @@ async def main():
         assert hass.http.async_register_static_paths.await_count==1
         runtime=hass.data["amp_advocate"]["runtime"]
         assert runtime.snapshot()["amplifiers"]==[]
-        assert runtime.runtime_version=="0.1.0"
+        assert runtime.runtime_version=="0.2.0"
         # Actual HA registered WS handlers; exercise authorization guard
         assert "amp_advocate/request" in hass.data["websocket_api"]
         assert "amp_advocate/subscribe" in hass.data["websocket_api"]
