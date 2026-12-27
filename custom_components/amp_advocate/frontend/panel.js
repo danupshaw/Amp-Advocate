@@ -2,6 +2,7 @@ import {CSS} from "./style.js";
 import {AMP_CSS} from "./amp-style.js";
 import {icons} from "./icons.js";
 import {NavigationHost,navDefaults} from "./navigation-host.js";
+import {profileEditor,editProfile,stagePortable} from "./profiles.js";
 const base=new URL(".",import.meta.url).href;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const svg=k=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+(icons[k]||icons["settings"])+'</svg>';
@@ -20,9 +21,10 @@ class AmpAdvocate extends HTMLElement {
  set hass(value){this._hass=value;if(this._connected&&!this.data&&!this.loading)this.load();if(this.navHost&&this.data){this.navHost.update(this.data.navigation,value,this.clientWidth);this.shell.classList.toggle("dark",this.theme());this.root.querySelector(".logo").src=base+(this.theme()?"icon-dark.png":"icon.png")}}
  set panel(value){this._panel=value}
  connectedCallback(){
-  this._connected=true;this.shadowRoot.innerHTML='<style>'+CSS+AMP_CSS+'</style><div class="shell"><header class="app-header"><button class="icon" data-action="menu" aria-label="Open Home Assistant sidebar">'+svg("list")+'</button><div class="heading"><img class="logo" alt="" src="'+base+'icon.png"><h1>Amp Advocate</h1></div><span class="version"></span></header><div class="top-space"></div><div class="amp-scroll"><main class="content"></main></div><div class="savebar" hidden></div><div class="bottom-space"></div><dialog></dialog></div>';
+  this._connected=true;this.shadowRoot.innerHTML='<style>'+CSS+AMP_CSS+'</style><div class="shell"><header class="app-header"><button class="icon" data-action="menu" aria-label="Open Amp Advocate navigation">'+svg("list")+'</button><div class="heading"><img class="logo" alt="" src="'+base+'icon.png"><h1>Amp Advocate</h1></div><span class="version"></span></header><div class="top-space"></div><div class="amp-scroll"><main class="content"></main></div><div class="savebar" hidden></div><div class="bottom-space"></div><dialog></dialog></div>';
   this.root=this.shadowRoot;this.shell=this.root.querySelector(".shell");this.scroll=this.root.querySelector(".amp-scroll");this.content=this.root.querySelector("main");this.dialog=this.root.querySelector("dialog");this.savebar=this.root.querySelector(".savebar");
-  this.root.onclick=e=>this.click(e);this.root.onchange=e=>this.change(e);this.root.oninput=e=>this.input(e);
+  if(!this.boundEvents){this.root.addEventListener("click",e=>this.click(e));this.root.addEventListener("change",e=>this.change(e));this.root.addEventListener("input",e=>this.input(e));this.boundEvents=true;}
+  this.root.addEventListener("pointercancel",()=>{this.editing=false;this.queue()});
   this.scroll.onscroll=()=>{if(!this.settings){this.ui.scroll[this.ui.amp+":"+this.page()]=this.scroll.scrollTop;this.persist()}};
   this.dialog.addEventListener("cancel",e=>{e.preventDefault();this.dialog.close("cancel")});
   // Existing Floating Nav Bar host uses a single mount. Reserve top below the header and bottom independently.
@@ -53,7 +55,7 @@ class AmpAdvocate extends HTMLElement {
   else if(!a)html+='<div class="amp-card hero"><h2>Your amplifier control center.</h2><p>Add a supported Denon, Marantz or custom MQTT amplifier to get started.</p>'+btn("settings","Open Amplifier Manager","primary")+'</div>';
   else{
    html+='<div class="title-row"><div><h2 class="amp-name">'+esc(a.name)+'</h2><div class="meta">'+esc([a.manufacturer,a.model].filter(Boolean).join(" ")||"Custom amplifier")+'</div></div><span class="connection '+(a.available?"online":"")+'">'+(a.available?"State available":"Unavailable")+'</span></div>';
-   if(this.page()==="Amplifier settings")html+='<div class="amp-card"><h2>Amplifier preferences</h2><p>Change this amplifier’s presentation and connection mapping in the Amplifier Manager.</p>'+btn("settings","Edit amplifier","primary")+'</div>';
+   if(this.page()==="Amplifier settings")html+='<div class="amp-card"><h2>Amplifier preferences</h2><p>Manage this amplifier’s device mapping, advanced controls and preferred page.</p>'+btn("edit-current","Edit this amplifier","primary")+'</div>';
    else if(this.page()==="Diagnostics")html+=this.diagnostics(a);
    else if(this.page()==="Remote")html+=this.remote(a);
    else html+=this.controls(a);
@@ -77,15 +79,19 @@ class AmpAdvocate extends HTMLElement {
    body='<div class="number-row"><div class="console-fader horizontal"><div class="fader-track" style="--level:'+level+'%"><input type="range" aria-label="'+esc(c.label)+' slider" data-action="cap" '+attr+ranges+'></div><div class="ticks"></div></div><input type="number" aria-label="'+esc(c.label)+' exact value" data-action="cap" '+attr+ranges+'></div>';
   }else if(c.kind==="button")body='<button data-action="remote" '+attr+'>'+esc(c.label)+'</button>';
   else body='<div class="control-readout">'+esc(fmt(c))+'</div>';
-  return '<div class="control"><div class="control-title"><span>'+esc(c.label)+'</span>'+(c.kind==="number"?'<span class="value '+(c.id.endsWith(":volume")?"large":"")+'">'+esc(fmt(c))+'</span>':"")+'</div>'+body+'<div class="hint">'+(!c.writable?esc(c.status==="available"?"Read only":c.status):"")+(c.risk==="sensitive"?' <span class="warning">Confirmation required</span>':"")+' '+esc(c.verification!=="not tested"?c.verification:"")+' '+esc(c.detail||"")+'</div></div>';
+  return '<div class="control"><div class="control-title"><span>'+esc(c.label)+'</span>'+(c.kind==="number"?'<span class="value '+(c.id.endsWith(":volume")?"large":"")+'">'+esc(fmt(c))+'</span>':"")+'</div>'+body+'<div class="hint">'+(!c.writable?esc(c.status==="available"?"Read only":c.status):"")+(c.risk==="sensitive"?' <span class="warning">Confirmation required</span>':"")+' '+esc(c.verification!=="not tested"?c.verification:"")+' '+esc(c.detail||"")+'</div>'+(Object.hasOwn(this.amp()?.restore_values||{},c.id)&&c.writable?btn("restore","Restore previous value","",c.id):"")+'</div>';
  }
  controls(a){
   const p=this.page(),cs=a.capabilities.filter(c=>c.pages.includes(p));
   let cards="";
   if((p==="Speakers"||p==="Overview")){const i=cs.find(c=>c.label.toLowerCase().includes("input signal")),o=cs.find(c=>c.label.toLowerCase().includes("active speakers"));if(i&&o&&typeof i.value==="string"&&typeof o.value==="string"){
    const inp=i.value.split(/\s+/),out=o.value.split(/\s+/);cards+='<section class="amp-card"><h2>Signal and output channels</h2><div class="speaker-map">'+[...new Set([...out,...inp])].map(x=>'<div class="speaker-tile '+(inp.includes(x)?"native":"upmixed")+'">'+svg("speaker")+esc(x)+'<div>'+(!out.includes(x)?"Input only":inp.includes(x)?"Native":"Additional")+'</div></div>').join("")+'</div><p class="meta">Reported input and active output; not a calibration diagram.</p></section>'}}
+  if(p==="Equalization"){
+   const bands=cs.filter(c=>c.id.startsWith("eq:"));
+   if(bands.length){cards+='<section class="amp-card eq-card"><h2>Graphic equalizer</h2><label class="field">Channel<select data-action="eq-channel">'+Object.entries(a.eq_channels||{}).map(([i,n])=>option(i,n,String(a.eq_channel))).join("")+'</select></label><div class="eq-plot" aria-label="Reported equalizer response">'+bands.map(c=>'<div class="eq-band"><div class="value">'+esc(fmt(c))+'</div><input type="range" orient="vertical" aria-label="'+esc(c.label)+' gain" data-action="cap" data-cap="'+esc(c.id)+'" min="-20" max="6" step=".5" value="'+c.value+'" '+(!c.writable?"disabled":"")+'><div class="eq-label">'+esc(c.label)+'</div></div>').join("")+'</div><p class="meta">Adjust a band on release. The full current curve is read, updated and verified as one receiver transaction.</p></section>'}
+  }
   const groups=new Map();
-  for(const c of cs){const g=c.zone!=="Main"?c.zone:c.kind==="readout"?"Signal & status":c.id.includes(":volume")||c.id.includes(":mute")||c.id.includes(":power")?"Amplifier controls":p==="Overview"?"Source & sound":c.group||p; if(!groups.has(g))groups.set(g,[]);groups.get(g).push(c)}
+  for(const c of cs){if(c.id.startsWith("eq:"))continue;const g=c.zone!=="Main"?c.zone:c.kind==="readout"?"Signal & status":c.id.includes(":volume")||c.id.includes(":mute")||c.id.includes(":power")?"Amplifier controls":p==="Overview"?"Source & sound":c.group||p; if(!groups.has(g))groups.set(g,[]);groups.get(g).push(c)}
   for(const [g,list] of groups)cards+='<section class="amp-card '+(g==="Amplifier controls"?"hero":"")+'"><h2>'+esc(g)+'</h2>'+list.map(c=>this.control(c)).join("")+'</section>';
   if(a.adapter==="denon")cards+='<section class="amp-card"><h2>Capability discovery</h2><p class="meta">Read-only refresh over the existing receiver connection. Additional controls appear only when supported and reported.</p>'+btn("refresh","Refresh capabilities")+'</section>';
   return '<div class="amp-grid">'+(cards||'<div class="empty">No available controls on this page.</div>')+'</div>';
@@ -107,9 +113,10 @@ class AmpAdvocate extends HTMLElement {
  }
  editor(c,i){
   const x=this.discovery.find(x=>x.device_id===c.device_id&&x.adapter===c.adapter);
-  let details='<div class="fields"><label class="field">Display name<input data-i="'+i+'" data-key="name" value="'+esc(c.name)+'"></label><label class="field">Default page<select data-i="'+i+'" data-key="default_page">'+PAGES.map(p=>option(p,p,c.default_page||"Overview")).join("")+'</select></label><label class="field">Maximum volume (%)<input type="number" min="0" max="100" data-i="'+i+'" data-key="volume_limit" value="'+c.volume_limit+'"></label><label class="field">Icon name<input data-i="'+i+'" data-key="icon" value="'+esc(c.icon||"amplifier")+'"></label></div><label class="check"><input type="checkbox" data-i="'+i+'" data-key="hidden" '+(c.hidden?"checked":"")+'> Hide from application</label>';
-  if(c.adapter==="mqtt")details+='<details><summary>MQTT mappings ('+(c.profile?.controls?.length||0)+')</summary><div class="body"><p class="meta">Dedicated namespace, reported state, exact command topics, JSON keys, limits, safety and context conditions. Edit the declarative profile; it is validated on Save.</p><label class="field">MQTT profile JSON<textarea data-i="'+i+'" data-key="profile" spellcheck="false" rows="14">'+esc(c._profileText??JSON.stringify(c.profile,null,2))+'</textarea></label></div></details>';
-  else if(c.adapter==="entity")details+='<details><summary>Mapped MQTT entities ('+c.entities.length+')</summary><div class="body">'+(x?.entities||[]).map((e,j)=>{const index=c.entities.findIndex(m=>JSON.stringify(m.ref)===JSON.stringify(e.ref));const m=c.entities[index];return '<div class="control"><label class="check"><input type="checkbox" data-action="entity" data-i="'+i+'" data-j="'+j+'" '+(m?"checked":"")+'>'+esc(e.label)+' · '+esc(e.domain)+'</label>'+(m?'<div class="fields"><label class="field">Page<select data-i="'+i+'" data-map="'+index+'" data-key="page">'+PAGES.slice(0,-1).map(p=>option(p,p,m.page)).join("")+'</select></label><label class="field">Label<input data-i="'+i+'" data-map="'+index+'" data-key="label" value="'+esc(m.label)+'"></label><label class="field">Safety<select data-i="'+i+'" data-map="'+index+'" data-key="risk">'+option("sensitive","Sensitive",m.risk)+option("routine","Routine",m.risk)+'</select></label><label class="field">Consequence<input data-i="'+i+'" data-map="'+index+'" data-key="consequence" value="'+esc(m.consequence)+'"></label></div>':"")+'</div>'}).join("")+(x?"":"<p>Device missing; bindings are preserved.</p>")+'</div></details>';
+  let details='<div class="fields"><label class="field">Display name<input data-i="'+i+'" data-key="name" value="'+esc(c.name)+'"></label><label class="field">Default page<select data-i="'+i+'" data-key="default_page">'+PAGES.map(p=>option(p,p,c.default_page||"Overview")).join("")+'</select></label><label class="field">Maximum volume (%)<input type="number" min="0" max="100" data-i="'+i+'" data-key="volume_limit" value="'+c.volume_limit+'"></label><label class="field">Icon name<input data-i="'+i+'" data-key="icon" value="'+esc(c.icon||"amplifier")+'"></label></div><label class="check"><input type="checkbox" data-i="'+i+'" data-key="hidden" '+(c.hidden?"checked":"")+'> Hide from application</label><label class="check"><input type="checkbox" data-i="'+i+'" data-key="advanced" '+(c.advanced?"checked":"")+' > Enable advanced receiver configuration</label><p class="meta">Advanced configuration can affect audio or video routing. Sensitive changes require confirmation.</p>';
+  if(c._needsMapping&&c.adapter!=="mqtt")details+='<label class="field">Bind to local device<select data-action="rebind" data-i="'+i+'"><option value="">Choose a compatible device…</option>'+this.discovery.map((d,j)=>d.adapter===c.adapter?option(String(j),d.name,String(this.discovery.indexOf(x))):"").join("")+'</select></label>';
+  if(c.adapter==="mqtt")details+=profileEditor(c.profile,i,c._profileText);
+  else if(c.adapter==="entity"){if(c._entitySchema?.length)details+='<details open><summary>Rebind imported controls</summary><div class="body">'+c._entitySchema.map((m,j)=>'<label class="field">'+esc(m.label)+'<select data-action="rebind-entity" data-i="'+i+'" data-j="'+j+'"><option value="">Choose local entity…</option>'+(x?.entities||[]).map((e,k)=>e.domain===m.domain?option(String(k),e.label,String((x?.entities||[]).findIndex(z=>JSON.stringify(z.ref)===JSON.stringify(m._ref)))):"").join("")+'</select></label>').join("")+'</div></details>';details+='<details><summary>Mapped MQTT entities ('+c.entities.length+')</summary><div class="body">'+(x?.entities||[]).map((e,j)=>{const index=c.entities.findIndex(m=>JSON.stringify(m.ref)===JSON.stringify(e.ref));const m=c.entities[index];return '<div class="control"><label class="check"><input type="checkbox" data-action="entity" data-i="'+i+'" data-j="'+j+'" '+(m?"checked":"")+'>'+esc(e.label)+' · '+esc(e.domain)+'</label>'+(m?'<div class="fields"><label class="field">Page<select data-i="'+i+'" data-map="'+index+'" data-key="page">'+PAGES.slice(0,-1).map(p=>option(p,p,m.page)).join("")+'</select></label><label class="field">Label<input data-i="'+i+'" data-map="'+index+'" data-key="label" value="'+esc(m.label)+'"></label><label class="field">Safety<select data-i="'+i+'" data-map="'+index+'" data-key="risk">'+option("sensitive","Sensitive",m.risk)+option("routine","Routine",m.risk)+'</select></label><label class="field">Consequence<input data-i="'+i+'" data-map="'+index+'" data-key="consequence" value="'+esc(m.consequence)+'"></label></div>':"")+'</div>'}).join("")+(x?"":"<p>Device missing; bindings are preserved.</p>")+'</div></details>';}
   else details+='<p class="meta">'+esc(x?x.manufacturer+" "+x.model:"Existing integration binding preserved")+'</p>';
   const expanded=this.openIds?.has(c.id)?"open":"";
   return '<details class="manager-card" data-editor="'+esc(c.id)+'" '+expanded+'><summary>'+esc(c.name)+' · '+esc(c.adapter==="denon"?"Denon / Marantz":c.adapter==="mqtt"?"MQTT profile":"MQTT entities")+'</summary><div class="body">'+details+'<div class="actions">'+btn("up","Move up","",String(i))+btn("down","Move down","",String(i))+btn("remove","Remove","danger",String(i))+'</div></div></details>';
@@ -128,9 +135,10 @@ class AmpAdvocate extends HTMLElement {
   this.rememberOpen();this.openIds.add(id);this.draft.amplifiers.push(c);this.dirty=true;this.render();
  }
  input(e){let t=e.target;
-  if(t.dataset.action==="cap"&&t.type==="range"){this.editing=true;const row=t.closest(".control");const n=row.querySelector('input[type=number]');n.value=t.value;row.querySelector(".value").textContent=t.value+" "+(this.amp().capabilities.find(c=>c.id===t.dataset.cap)?.unit||"");t.parentElement.style.setProperty("--level",(100*(t.value-t.min)/(t.max-t.min))+"%")}
+  if(t.dataset.action==="cap"&&t.type==="range"){this.editing=true;const row=t.closest(".control");if(!row){const band=t.closest(".eq-band");if(band)band.querySelector(".value").textContent=t.value+" dB";return}const n=row.querySelector('input[type=number]');n.value=t.value;row.querySelector(".value").textContent=t.value+" "+(this.amp().capabilities.find(c=>c.id===t.dataset.cap)?.unit||"");t.parentElement.style.setProperty("--level",(100*(t.value-t.min)/(t.max-t.min))+"%")}
   else if(t.dataset.i!==undefined&&t.dataset.key&&t.type!=="checkbox"&&t.tagName!=="SELECT")this.editDraft(t);
   else if(t.dataset.nav&&t.type!=="checkbox")this.editNav(t);
+  else if(t.dataset.profile!==undefined&&t.tagName!=="SELECT"){const c=this.draft.amplifiers[Number(t.dataset.profile)];editProfile(c.profile,t.dataset.control,t.dataset.key,t.value,t.type);delete c._profileText;this.dirty=true;}
  }
  editNav(t){const r=this.draft.navigation[t.dataset.nav];r[t.dataset.key]=t.type==="checkbox"?t.checked:t.type==="number"?Number(t.value):t.value;this.dirty=true}
  editDraft(t){
@@ -142,15 +150,25 @@ class AmpAdvocate extends HTMLElement {
  }
  async change(e){
   const t=e.target,action=t.dataset.action;
+  if(action==="eq-channel"){if(this.pending)return;this.pending=true;try{this.data=await this.req("refresh",{amp:this.amp().id,page:"Equalization",channel:Number(t.value)});this.show("EQ channel refreshed.")}catch(e){this.show(e.message)}finally{this.pending=false;this.render()}return}
   if(action==="cap"){this.editing=false;if(t.value===""){this.render();return}await this.command(t.dataset.cap,t.type==="range"||t.type==="number"?Number(t.value):t.value);return}
   if(action==="amp"||action==="page"){if(this.settings&&this.dirty&&!confirm("Discard unsaved settings?")){this.render();return}this.settings=false;this.draft=null;this.dirty=false;if(action==="amp")this.ui.amp=t.value;else this.ui.pages[this.ui.amp]=t.value;this.restoreScroll=true;this.render();return}
   if(!this.settings||!this.draft)return;
+  if(t.dataset.profile!==undefined){const c=this.draft.amplifiers[Number(t.dataset.profile)];editProfile(c.profile,t.dataset.control,t.dataset.key,t.value,t.type);delete c._profileText;this.dirty=true;if(t.dataset.key==="kind"||t.dataset.key==="when_id"){this.rememberOpen();this.render()}return}
+  if(action==="rebind"){const c=this.draft.amplifiers[Number(t.dataset.i)],x=this.discovery[Number(t.value)];if(!x||this.draft.amplifiers.some(a=>a!==c&&a.device_id===x.device_id)){this.show("Choose an unused compatible device.");this.render();return}c.device_id=x.device_id;c.entry_id=x.entry_id;if(c.adapter==="entity"){c.entities=[];for(const e of c._entitySchema||[])delete e._ref}this.dirty=true;this.rememberOpen();this.render();return}
+  if(action==="rebind-entity"){const c=this.draft.amplifiers[Number(t.dataset.i)],m=c._entitySchema[Number(t.dataset.j)],x=this.discovery.find(d=>d.device_id===c.device_id);const e=t.value===""?null:x?.entities[Number(t.value)];if(e&&c._entitySchema.some(z=>z!==m&&JSON.stringify(z._ref)===JSON.stringify(e.ref))){this.show("An entity can only bind to one control.");this.render();return}m._ref=e?.ref;this.dirty=true;this.rememberOpen();this.render();return}
   if(action==="theme"){this.draft.theme=t.value;this.dirty=true;this.rememberOpen();this.render()}
   else if(action==="default"){this.draft.default=t.value||null;this.dirty=true}
   else if(action==="add-device"&&t.value!=="")this.addDevice(Number(t.value));
   else if(action==="entity"){const i=Number(t.dataset.i),j=Number(t.dataset.j),c=this.draft.amplifiers[i],x=this.discovery.find(x=>x.device_id===c.device_id),item=x.entities[j];this.rememberOpen();if(t.checked)c.entities.push({ref:item.ref,label:item.label,page:["sensor","binary_sensor"].includes(item.domain)?"Diagnostics":"Overview",risk:"sensitive",consequence:"May change amplifier operation."});else c.entities=c.entities.filter(m=>JSON.stringify(m.ref)!==JSON.stringify(item.ref));this.dirty=true;this.render()}
   else if(t.dataset.nav)this.editNav(t);
   else if(t.dataset.i!==undefined&&t.dataset.key)this.editDraft(t);
+ }
+ openMenu(){
+  if(this.dialog.open)return;
+  const amps=this.data?.amplifiers?.filter(a=>!a.hidden)||[];
+  this.dialog.innerHTML='<div class="dialog-heading"><h2>Amp Advocate</h2><button class="icon" aria-label="Close navigation" data-close-menu>'+svg("x")+'</button></div><div class="menu-list">'+amps.map(a=>btn("menu-amp",a.name,a.id===this.ui.amp?"selected":"",a.id)).join("")+btn("menu-settings","Settings")+btn("ha-menu","Home Assistant sidebar")+'</div>';
+  this.dialog.onclose=null;this.dialog.querySelector("[data-close-menu]").onclick=()=>this.dialog.close("cancel");this.dialog.returnValue="cancel";this.dialog.showModal()
  }
  async confirmDialog(title,body){
   this.dialog.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(body)+'</p><div class="actions"><button class="primary" value="confirm">Confirm</button><button value="cancel">Cancel</button></div>';
@@ -167,27 +185,41 @@ class AmpAdvocate extends HTMLElement {
  async click(e){
   const b=e.target.closest("button[data-action]");if(!b)return;const action=b.dataset.action; e.preventDefault();
   try{
-   if(action==="menu"){this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));return}
+   if(action==="menu"){this.openMenu();return}
+   if(action==="ha-menu"){this.dialog.close("cancel");this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));return}
+   if(action==="menu-settings"){this.dialog.close("cancel");if(!this.settings)await this.openSettings();return}
+   if(action==="menu-amp"){this.dialog.close("cancel");if(this.settings&&this.dirty&&!confirm("Discard unsaved settings?"))return;this.settings=false;this.draft=null;this.dirty=false;this.ui.amp=b.dataset.id;this.restoreScroll=true;this.render();return}
+   if(action==="edit-current"){const id=this.amp()?.id;await this.openSettings();if(this.draft){this.openIds=new Set([id]);this.render();this.content.querySelector("[data-editor][open]")?.scrollIntoView({block:"start"})}return}
    if(action==="reload"){await this.load();return}
    if(action==="settings"){await this.openSettings();return}
+   if(action==="restore"){await this.command(b.dataset.id,this.amp().restore_values[b.dataset.id]);return}
    if(action==="toggle"){await this.command(b.dataset.cap,b.dataset.value==="true");return}
    if(action==="remote"){await this.command(b.dataset.cap,true);return}
-   if(action==="refresh"){if(this.pending)return;this.pending=true;this.show("Discovering reported capabilities; no changes will be sent.");try{this.data=await this.req("refresh",{amp:this.amp().id});this.show("Refresh completed. Missing responses remain unverified.")}finally{this.pending=false;this.render()}return}
+   if(action==="refresh"){if(this.pending)return;this.pending=true;this.show("Discovering reported capabilities; no changes will be sent.");try{this.data=await this.req("refresh",{amp:this.amp().id,page:this.page()});this.show("Refresh completed. Missing responses remain unverified.")}finally{this.pending=false;this.render()}return}
    if(action==="diagnostics"){this.download("amp-advocate-diagnostics.json",await this.req("diagnostics",{amp:this.amp().id}));return}
    if(!this.draft)return;
    this.rememberOpen();
    if(action==="discover"){this.discovery=await this.req("discover");this.render()}
+   else if(action==="add-profile-control"){const c=this.draft.amplifiers[Number(b.dataset.i)];c.profile.controls.push({id:"control-"+Date.now(),label:"New control",kind:"readout",page:"Diagnostics",state_topic:"",risk:"routine"});delete c._profileText;this.dirty=true;this.render()}
+   else if(action==="remove-profile-control"){if(!await this.confirmDialog("Remove control?","Removes this local mapping only."))return;const c=this.draft.amplifiers[Number(b.dataset.i)];c.profile.controls.splice(Number(b.dataset.j),1);delete c._profileText;this.dirty=true;this.render()}
+   else if(action==="apply-profile-json"){const c=this.draft.amplifiers[Number(b.dataset.i)];const p=JSON.parse(c._profileText??JSON.stringify(c.profile));if(!p||!Array.isArray(p.controls))throw Error("Invalid profile JSON.");c.profile=p;delete c._profileText;this.dirty=true;this.render()}
    else if(action==="add-mqtt"){const id=uid();this.draft.amplifiers.push({id,name:"Custom amplifier",adapter:"mqtt",profile:example(),hidden:false,default_page:"Overview",volume_limit:65,advanced:false,icon:"amplifier"});this.openIds.add(id);this.dirty=true;this.render()}
    else if(["up","down","remove"].includes(action)){const i=Number(b.dataset.id),rows=this.draft.amplifiers;if(action==="remove"){if(!await this.confirmDialog("Remove amplifier?","Removes this amplifier from Amp Advocate only. Its integrations and hardware are unchanged."))return;const [removed]=rows.splice(i,1);if(this.draft.default===removed.id)this.draft.default=null}else{const j=i+(action==="up"?-1:1);if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]]}this.dirty=true;this.render()}
    else if(action==="save"){
     const next=clone(this.draft);
-    for(const c of next.amplifiers){if(c._profileText!==undefined){c.profile=JSON.parse(c._profileText);delete c._profileText}}
+    for(const c of next.amplifiers){
+      if(c._profileText!==undefined){c.profile=JSON.parse(c._profileText);delete c._profileText}
+      if(c._needsMapping&&c.adapter!=="mqtt"&&!c.device_id)throw Error("Bind "+c.name+" to a local device before saving.");
+      if(c._entitySchema){if(c._entitySchema.some(m=>!m._ref))throw Error("Bind every imported entity in "+c.name+".");c.entities.push(...c._entitySchema.map(({domain,_ref,...v})=>({...v,ref:_ref})));delete c._entitySchema}
+      if(c._needsMapping&&c.adapter==="mqtt"){if(c.profile.controls.some(x=>!x.state_topic||Object.hasOwn(x,"command_topic")&&!x.command_topic||Object.hasOwn(x,"state_key")&&!x.state_key||Object.hasOwn(x,"command_key")&&!x.command_key))throw Error("Complete the topic and payload mappings in "+c.name+".")}
+      delete c._needsMapping
+    }
     this.draft=clone(await this.req("save",next));this.data=await this.req("snapshot");this.dirty=false;this.show("Settings saved.");this.render()
    }else if(action==="discard"){this.leave()}
    else if(action==="portable"){this.download("amp-advocate-portable.json",await this.req("portable"))}
    else if(action==="backup"){if(await this.confirmDialog("Private backup","This contains local device references and MQTT mappings. Store it securely."))this.download("amp-advocate-private-backup.json",await this.req("config"))}
    else if(action==="import"){const file=document.createElement("input");file.type="file";file.accept=".json,application/json";file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>150000)throw Error("File is missing or too large.");const cfg=JSON.parse(await f.text());if(cfg.schema!==1||!Array.isArray(cfg.amplifiers))throw Error("Unsupported profile schema.");if(!await this.confirmDialog("Stage configuration?","Review every device and control mapping before Save. Existing profiles will not be changed until saved."))return;
-      if(cfg.revision===undefined){this.draft.theme=["auto","light","dark"].includes(cfg.theme)?cfg.theme:"auto";this.show("Portable appearance imported. Re-enroll devices explicitly; portable mappings have no local bindings.")}
+      if(cfg.revision===undefined){const staged=stagePortable(cfg,uid);this.draft.theme=staged.theme;this.draft.amplifiers.push(...staged.amplifiers);if(staged.default)this.draft.default=staged.default;this.openIds=new Set(staged.amplifiers.map(a=>a.id));this.show("Portable profiles staged. Bind each local device or topic before Save.")}
       else{this.draft={...cfg,revision:this.draft.revision};this.show("Private backup staged. Check every binding before saving.")}
       this.dirty=true;this.render()}catch(err){this.show(err.message)}};file.click()}
   }catch(err){this.show(err.message||"Operation failed.")}

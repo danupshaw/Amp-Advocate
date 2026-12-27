@@ -30,29 +30,35 @@ SPECS = (
  Spec("virtualizer","Speaker Virtualizer","Sound","PSSPV","PSSPV ?","SpeakerVirtualizer",(("On","ON"),("Off","OFF")),context=("DOLBY","DSUR")),
  Spec("cinema_eq","Cinema EQ","Sound","PSCINEMA EQ.","PSCINEMA EQ. ?","CinemaEq",(("On","ON"),("Off","OFF"))),
  Spec("loudness","Loudness Management","Sound","PSLOM","PSLOM ?","Loudness",(("On","ON"),("Off","OFF"))),
- Spec("dialogue","Dialogue Control","Sound","PSDIC","PSDIC ?","DialogControl",numeric=(0,6,1,0,2),read_only=True),
+ Spec("dialogue","Dialogue Control","Sound","PSDIC","PSDIC ?","DialogControl",numeric=(0,6,1,0,2)),
  Spec("lfe","LFE Level","Sound","PSLFE","PSLFE ?","LFE",numeric=(-10,0,1,0,2),read_only=True,unit="dB"),
- Spec("imax","IMAX","Sound","PSIMAX","PSIMAX ?","IMAX",(("Auto","AUTO"),("Off","OFF")),context=("IMAX",)),
+ Spec("imax","IMAX","Sound","PSIMAX","PSIMAX ?","IMAX",(("Auto","AUTO"),("On","ON"),("Off","OFF")),context=("IMAX",)),
  Spec("imax_audio","IMAX Audio Settings","Sound","PSIMAXAUD","PSIMAXAUD ?","IMAXAudioSettings",(("Auto","AUTO"),("Manual","MANUAL")),context=("IMAX",)),
- Spec("bass_sync","Bass Sync","Sound","PSBSC","PSBSC ?","BassSync",numeric=(0,16,1,0,2),read_only=True,unit="ms"),
+ Spec("bass_sync","Bass Sync","Sound","PSBSC","PSBSC ?","BassSync",numeric=(0,16,1,0,2),unit="ms"),
  Spec("lfc","Low Frequency Containment","Equalization","PSLFC","PSLFC ?","AudysseyLfc",(("On","ON"),("Off","OFF"))),
  Spec("containment","Containment Amount","Equalization","PSCNTAMT","PSCNTAMT ?","ContainmentAmount",numeric=(1,7,1,0,2)),
  Spec("surround_comp","Surround Level Compensation","Equalization","PSSURLEV","PSSURLEV ?","SurroundLevelCompensation",(("Off","OFF"),("Light","LIT"),("Medium","MED"),("Heavy","HEV"))),
- Spec("dirac_filter","Dirac Live Filter","Equalization","PSDIRAC","PSDIRAC ?","DiracLive",(("Off","OFF"),("1","1"),("2","2"),("3","3")),read_only=True),
+ Spec("dirac_filter","Dirac Live Filter","Equalization","PSDIRAC","PSDIRAC ?","DiracLive",(("Off","OFF"),("Slot 1","1"),("Slot 2","2"),("Slot 3","3")),read_only=True),
  Spec("tone","Tone Control","Equalization","PSTONE CTRL","PSTONE CTRL ?","ToneControl",(("On","ON"),("Off","OFF"))),
  Spec("bass","Bass","Equalization","PSBAS","PSBAS ?","Bass",numeric=(-6,6,1,50,2),unit="dB",read_only=True),
  Spec("treble","Treble","Equalization","PSTRE","PSTRE ?","Treble",numeric=(-6,6,1,50,2),unit="dB",read_only=True),
  Spec("subwoofer","Subwoofer","Speakers","PSSWR","PSSWR ?","Subwoofer",(("On","ON"),("Off","OFF"))),
- Spec("front_ab","Front A/B","Speakers","PSFRONT","PSFRONT?","SpeakerAB",(("A","SPA"),("B","SPB"),("A+B","A+B")),sensitive="Changes the connected speaker output routing."),
+ Spec("front_ab","Front A/B","Speakers","PSFRONT","PSFRONT?","SpeakerAB",(("Speaker A","SPA"),("Speaker B","SPB"),("Speaker A+B","A+B")),sensitive="Changes the connected speaker output routing."),
  Spec("monitor","HDMI Monitor Output","Video","VSMONI","VSMONI ?","HdmiVideoOut",(("Auto(Dual)","AUTO"),("TV 1","1"),("TV 2","2")),sensitive="May interrupt video output."),
  Spec("hdmi_audio","HDMI Audio Output","Video","VSAUDIO","VSAUDIO ?","HdmiAudioOut",(("AVR","AMP"),("TV","TV")),sensitive="May reroute audio away from the amplifier."),
  Spec("video_processing","Video Processing","Video","VSVPM","VSVPM ?","VideoMode",(("Auto","AUTO"),("Game","GAME"),("Movie","MOVI"),("Bypass","BYP")),sensitive="May interrupt video."),
  Spec("lip_sync","Auto Lip Sync","Video","SSHOSALS","SSHOSALS ?","AutoLipSync",(("On","ON"),("Off","OFF"))),
  Spec("dimmer","Front Display Brightness","Overview","DIM","DIM ?","Dimmer",(("Bright","BRI"),("Dim","DIM"),("Dark","DAR"),("Off","OFF"))),
- Spec("zone2_bass","Bass","Zones","Z2PSBAS","Z2PSBAS ?","Bass",numeric=(-10,10,1,50,2),zone="Zone2",unit="dB",read_only=True),
- Spec("zone2_treble","Treble","Zones","Z2PSTRE","Z2PSTRE ?","Treble",numeric=(-10,10,1,50,2),zone="Zone2",unit="dB",read_only=True),
+ Spec("zone2_bass","Bass","Zones","Z2PSBAS","Z2PSBAS ?","Zone2:Bass",numeric=(-10,10,1,50,2),zone="Zone2",unit="dB",read_only=True),
+ Spec("zone2_treble","Treble","Zones","Z2PSTRE","Z2PSTRE ?","Zone2:Treble",numeric=(-10,10,1,50,2),zone="Zone2",unit="dB",read_only=True),
+ Spec("zone2_left","Left output level","Zones","Z2CVFL","Z2CVFL ?","Zone2:LchLevel",numeric=(-12,12,1,50,2),zone="Zone2",unit="dB",read_only=True),
+ Spec("zone2_right","Right output level","Zones","Z2CVFR","Z2CVFR ?","Zone2:RchLevel",numeric=(-12,12,1,50,2),zone="Zone2",unit="dB",read_only=True),
  Spec("zone2_mono","Stereo / Mono","Zones","Z2CS","Z2CS?","ChannelSetting",(("Stereo","ST"),("Mono","MONO")),zone="Zone2",read_only=True),
  Spec("zone2_hpf","High-pass Filter","Zones","Z2HPF","Z2HPF?","HighPassFilter",(("On","ON"),("Off","OFF")),zone="Zone2",read_only=True),
+ Spec("graphic_eq","Graphic EQ","Equalization","PSGEQ","PSGEQ ?","GraphicEQ",(("On","ON"),("Off","OFF"))),
+ Spec("dialog_enhancer","Dialogue Enhancer","Sound","PSDEH","PSDEH ?","DialogEnhancer",(("Off","OFF"),("Low","LOW"),("Medium","MED"),("High","HIGH"))),
+ Spec("drc","Dynamic Range Compression","Sound","PSDRC","PSDRC ?","DynamicCompression",(("Off","OFF"),("Low","LOW"),("Medium","MID"),("High","HI"),("Auto","AUTO"))),
+ Spec("restorer","Restorer","Sound","PSRSTR","PSRSTR ?","Restorer",(("Off","OFF"),("Low","LOW"),("Medium","MED"),("High","HI"))),
  Spec("all_zone","All Zone Stereo","Zones","MNZST","MNZST ?","AllZoneStereo",(("On","ON"),("Off","OFF")),sensitive="May change audio on all zones of this receiver.",read_only=True),
 )
 BY_KEY={s.key:s for s in SPECS}
@@ -68,19 +74,22 @@ def parse_advertisement(xml):
     if not isinstance(xml,str) or len(xml)>1_500_000 or "<!DOCTYPE" in xml.upper() or "<!ENTITY" in xml.upper():
         raise Invalid("Invalid receiver capability document.")
     root=ET.fromstring(xml)
-    # Preserve main-zone context; zone-specific nodes are not conflated.
     nodes={}
-    for el in root.iter():
+    def walk(el,scope=""):
+        if el.tag=="Zone2Setup":scope="Zone2:"
+        elif el.tag=="Zone3Setup":scope="Zone3:"
         name=el.findtext("FuncName")
-        if not name or el.findtext("Control")!="1":
-            continue
-        if name in nodes: continue
-        opts=[x.findtext("DispName") for x in el.findall("./List/Value")]
-        bounds=[]
-        for tag in ("MinValue","MaxValue","Step"):
-            try: bounds.append(float(el.findtext(tag)))
-            except (ValueError,TypeError): bounds.append(None)
-        nodes[name]={"options":[x for x in opts if x],"bounds":bounds}
+        if not name and el.tag=="Dimmer":name="Dimmer"
+        if name and el.findtext("Control")=="1":
+            key=scope+name if scope and name not in ("Zone2Setup","Zone3Setup") else name
+            opts=[x.findtext("DispName") for x in el.findall("./List/Value")+el.findall("./SpList/Sp")]
+            bounds=[]
+            for tag in ("MinValue","MaxValue","Step"):
+                try:bounds.append(float(el.findtext(tag) or (el.findtext("StepValue") if tag=="Step" else "")))
+                except (ValueError,TypeError):bounds.append(None)
+            nodes.setdefault(key,{"options":[x for x in opts if x],"bounds":bounds})
+        for child in el:walk(child,scope)
+    walk(root)
     return nodes
 
 def decode(s, line):

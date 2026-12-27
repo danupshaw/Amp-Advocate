@@ -24,10 +24,17 @@ with sync_playwright() as pw:
         assert p.locator("amp-advocate-panel").evaluate("(e)=>{let s=e.shadowRoot.querySelector('.amp-scroll'); return s.scrollWidth<=s.clientWidth+1}")
         for page in ["Sound","Equalization","Speakers","Zones","Inputs","Video","Remote","Diagnostics","Amplifier settings","Overview"]:
             p.locator('select[data-action="page"]').select_option(page)
+            assert p.locator('select[data-action="page"]').input_value()==page
         assert p.evaluate("calls.filter(x=>x.op==='command').length")==0
-        p.locator('select[data-action="amp"]').select_option("demo-mqtt")
+        p.locator('button[data-action="menu"]').click()
+        p.locator('button[data-action="menu-amp"][data-id="demo-mqtt"]').click()
         p.locator(".amp-name").filter(has_text="Demo Tube Amplifier").wait_for()
         p.locator('select[data-action="amp"]').select_option("demo-avr")
+        p.locator(".amp-name").filter(has_text="Demo Receiver").wait_for()
+        p.locator('select[data-action="page"]').select_option("Equalization")
+        p.locator(".eq-plot").wait_for()
+        p.screenshot(path=str(root/f"docs/screenshots/{name}-eq.png"))
+        p.locator('select[data-action="page"]').select_option("Overview")
         p.locator('select[data-cap="input_mode"]').select_option("Digital")
         p.locator("dialog").get_by_role("button",name="Cancel").click()
         assert p.evaluate("calls.filter(x=>x.op==='command').length")==0
@@ -39,6 +46,11 @@ with sync_playwright() as pw:
         p.get_by_role("heading",name="Amplifier Manager",exact=True).wait_for()
         p.locator('button[data-action="add-mqtt"]').click()
         p.get_by_text("Custom amplifier · MQTT profile",exact=True).wait_for()
+        p.get_by_role("button",name="Add control",exact=True).click()
+        p.get_by_text("New control · readout",exact=True).wait_for()
+        p.get_by_text("New control · readout",exact=True).click()
+        p.locator('input[data-profile="1"][data-control="1"][data-key="state_topic"]').fill("audio/my_amplifier/status")
+        p.screenshot(path=str(root/f"docs/screenshots/{name}-settings.png"))
         p.locator('button[data-action="save"]').click()
         p.get_by_text("Settings saved.",exact=True).wait_for()
         assert not errors,errors

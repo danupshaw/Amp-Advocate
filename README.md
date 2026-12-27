@@ -14,7 +14,8 @@ Amp Advocate is a local Home Assistant custom integration for managing individua
 - Denon and Marantz discovery via the existing [TheFab21 integration](https://github.com/TheFab21/ha-denon-marantz-avr); no duplicate media players or Telnet connections.
 - Explicit enrollment of MQTT-discovered devices and declarative plain-text/JSON topic profiles using Home Assistant MQTT.
 - Entity-backed controls, contextual capability detection, bounded supplemental receiver queries, state readback and sensitive-operation confirmations.
-- Local configuration backups, portable schema exports and sanitized diagnostic exports.
+- Local configuration backups, portable schema export and guided rebinding, and sanitized diagnostic exports.
+- Advanced HDMI setup, graphic equalizer and configured speaker calibration (device-reported options and safeguards).
 
 The [capability matrix](docs/capabilities.md) differentiates implemented, conditional, read-only and outstanding capabilities. A reported capability is not a guarantee that a particular model supports writing it.
 

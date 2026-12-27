@@ -26,4 +26,4 @@ Example (fictional topic names):
 - Retained state can be displayed, but commands require a fresh non-retained state. Publish regular state and, when configured, availability. Send a fresh matching report after each accepted command; otherwise the command remains unconfirmed.
 - No command is published on discovery, startup, configuration save or import.
 
-Local backups contain connection mappings and should remain private. Portable exports omit bindings, which must be configured on the destination; the current import UI restores appearance only and requires manual enrollment.
+Local backups contain connection mappings and should remain private. Portable exports omit bindings, which must be configured on the destination; the import UI stages each profile and prompts for local device or topic rebinding before Save. Use the structured control editor or advanced JSON; imported controls retain presentation and declared ranges without carrying local topic bindings.

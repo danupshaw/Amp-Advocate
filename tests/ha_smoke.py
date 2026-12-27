@@ -1,0 +1,49 @@
+"""Real HA package/API lifecycle smoke in an isolated temporary config directory."""
+import asyncio,tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock,Mock
+from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntries
+from homeassistant.components import frontend
+from custom_components import amp_advocate as app
+from custom_components.amp_advocate.config_flow import AmpAdvocateConfigFlow
+
+async def main():
+    with tempfile.TemporaryDirectory() as directory:
+        hass=HomeAssistant(directory)
+        hass.config_entries=ConfigEntries(hass,{})
+        await hass.config_entries.async_initialize()
+        hass.http=SimpleNamespace(async_register_static_paths=AsyncMock())
+        entry=SimpleNamespace(version=1)
+        assert await app.async_setup(hass,{})
+        assert await app.async_migrate_entry(hass,entry)
+        assert not await app.async_migrate_entry(hass,SimpleNamespace(version=9))
+        assert await app.async_setup_entry(hass,entry)
+        assert frontend.async_panel_exists(hass,"amp_advocate")
+        assert hass.http.async_register_static_paths.await_count==1
+        runtime=hass.data["amp_advocate"]["runtime"]
+        assert runtime.snapshot()["amplifiers"]==[]
+        assert runtime.runtime_version=="0.1.0"
+        # Actual HA registered WS handlers; exercise authorization guard
+        assert "amp_advocate/request" in hass.data["websocket_api"]
+        assert "amp_advocate/subscribe" in hass.data["websocket_api"]
+        admin=SimpleNamespace(user=SimpleNamespace(is_admin=True),send_error=Mock())
+        guest=SimpleNamespace(user=SimpleNamespace(is_admin=False),send_error=Mock())
+        assert app.authorized(hass,admin,{"id":1}) is runtime
+        assert app.authorized(hass,guest,{"id":2}) is None
+        guest.send_error.assert_called_once()
+        cfg=runtime.config.copy();cfg["theme"]="dark"
+        await runtime.save(cfg)
+        assert await app.async_unload_entry(hass,entry)
+        assert not frontend.async_panel_exists(hass,"amp_advocate")
+        assert await app.async_setup_entry(hass,entry)
+        assert hass.data["amp_advocate"]["runtime"].config["theme"]=="dark"
+        assert hass.http.async_register_static_paths.await_count==1
+        assert await app.async_unload_entry(hass,entry)
+        await app.async_remove_entry(hass,entry)
+        assert not frontend.async_panel_exists(hass,"amp_advocate")
+        assert not Path(directory,".storage","amp_advocate.config").exists()
+        await hass.async_block_till_done()
+        print("Real HA API setup, admin guard, sidebar, save/reload, migration and removal passed.")
+asyncio.run(main())

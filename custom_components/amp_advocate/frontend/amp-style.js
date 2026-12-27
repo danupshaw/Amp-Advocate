@@ -59,6 +59,8 @@ button{padding:4px 15px;border-radius:9px;min-height:0;line-height:20px;font-siz
 button.icon{width:32px;height:32px;min-height:32px;padding:0;border-radius:50%}
 button.selected:not(.icon){color:var(--cr-text);background:var(--cr-surface);border:1px solid var(--cr-line);box-shadow:0 0 8px 2px #ff914d85}
 .status-area[hidden]{display:none}
+.dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}.menu-list{display:grid;gap:8px;min-width:min(320px,74vw)}.menu-list button{text-align:left}
+.eq-card{grid-column:1/-1}.eq-plot{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:7px;overflow-x:auto;padding:10px 0}.eq-band{display:grid;justify-items:center;gap:7px;min-width:28px}.eq-band .value{font-family:var(--signature);font-size:12px;white-space:nowrap}.eq-band input[type=range]{writing-mode:vertical-lr;direction:rtl;width:29px;height:150px;margin:0;accent-color:var(--cr-accent)}.eq-label{font-size:10px;text-align:center;overflow-wrap:anywhere}
 @container(max-width:550px){.app-header{grid-template-columns:36px minmax(0,1fr) auto;gap:5px}.app-header .logo{width:36px;height:36px}.app-header h1{font-size:20px}.amp-nav{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.amp-nav>button{grid-column:1/-1;justify-self:end}.amp-card{padding:11px}.amp-scroll{padding:10px}.remote-grid{gap:10px}.amp-name{font-size:21px}}
 @container(max-width:340px){.app-header h1{font-size:17px}.app-header .logo{width:30px;height:30px}.amp-nav{grid-template-columns:1fr}.amp-nav>button{grid-column:auto}}
 `;

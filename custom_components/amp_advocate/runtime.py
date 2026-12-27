@@ -24,7 +24,7 @@ class Runtime:
     def __init__(self,hass,entry):
         self.hass=hass;self.entry=entry;self.config=defaults()
         self.store=Store(hass,1,"amp_advocate.config");self.adapters={};self.config_lock=asyncio.Lock()
-        self.tokens={};self.listeners=set();self.fab_version=None;self.unsub=None
+        self.tokens={};self.listeners=set();self.fab_version=None;self.unsub=None;self.emit_handle=None
     async def start(self):
         self.config=await self.store.async_load() or defaults()
         if self.config.get("schema")!=1:raise Invalid("Unsupported stored configuration schema.")
@@ -43,11 +43,18 @@ class Runtime:
         eid=event.data.get("entity_id","")
         if any(e.entity_id==eid for a in self.adapters.values() for e in a.targets.values()): self.emit()
     def emit(self):
-        for fn in list(self.listeners):fn()
+        if self.emit_handle is None:
+            self.emit_handle=asyncio.get_running_loop().call_later(.15,self.flush)
+    def flush(self):
+        self.emit_handle=None
+        for fn in list(self.listeners):
+            try:fn()
+            except Exception:self.listeners.discard(fn)
     async def stop(self):
         if self.unsub:self.unsub();self.unsub=None
         for a in self.adapters.values():await a.stop()
         self.adapters={};self.listeners.clear();self.tokens.clear()
+        if self.emit_handle:self.emit_handle.cancel();self.emit_handle=None
     async def rebuild(self):
         for a in self.adapters.values():await a.stop()
         self.adapters={}
@@ -158,8 +165,8 @@ class Runtime:
         for aid,a in self.adapters.items():
             caps=a.caps();d=self.device(a.config)
             amps.append({"id":aid,"name":a.config["name"],"adapter":a.config["adapter"],"manufacturer":d.manufacturer if d else "","model":d.model if d else "",
-                          "firmware":d.sw_version if d else None,"available":any(c.status=="available" for c in caps),"pages":available_pages(caps),"hidden":a.config["hidden"],"default_page":a.config["default_page"],"advanced":a.config["advanced"],
-                          "capabilities":[c.public() for c in caps],"refresh_seconds":a.latency,"busy":a.lock.locked(),
+                          "firmware":d.sw_version if d else None,"available":any(c.status=="available" for c in caps),"pages":[p for p in PAGES if p in set(available_pages(caps))|set(getattr(a,"discovery_pages",lambda:set())())],"hidden":a.config["hidden"],"default_page":a.config["default_page"],"advanced":a.config["advanced"],
+                          "capabilities":[c.public() for c in caps],"eq_channels":getattr(a,"eq_choices",{}),"eq_channel":getattr(a,"eq_channel",None),"restore_values":getattr(a,"snapshots",{}),"refresh_seconds":a.latency,"busy":a.lock.locked(),
                           "candidates":[{"label":s.label,"page":s.page,"status":"unknown / not exposed" if not any(c.id==s.key for c in caps) else "reported"} for s in SPECS] if a.config["adapter"]=="denon" else []})
         return {"version":self.runtime_version,"amplifiers":amps,"theme":self.config["theme"],"default":self.config["default"],"navigation":self.config["navigation"],"fab_version":self.fab_version}
     def prepare(self,aid,key,value,user):
@@ -187,17 +194,19 @@ class Runtime:
             actual=self.cap(a,key);actual.validate(value)
             if not same(c.value,actual.value):raise Invalid("Current state changed. Try again.")
             a.last_command=time.monotonic()
-            try:result=await asyncio.wait_for(a.send(actual,value,context),12)
+            try:result=await asyncio.wait_for(a.send(actual,value,context),20)
             except (TimeoutError,OSError):result="unconfirmed — connection or command timeout"
             a.results[key]=result;self.emit()
             return {"verification":result}
         finally:a.lock.release()
-    async def refresh(self,aid):
+    async def refresh(self,aid,page=None,channel=None):
+        if page is not None and page not in PAGES:raise Invalid("Invalid refresh page.")
+        if channel is not None and (page!="Equalization" or type(channel) is not int or not 0<=channel<32):raise Invalid("Invalid refresh channel.")
         async with self.config_lock:
             a=self.adapter(aid)
             if a.lock.locked():raise Invalid("Amplifier is busy.")
             await a.lock.acquire()
-        try:await asyncio.wait_for(a.refresh(),65)
+        try:await asyncio.wait_for(a.refresh(page,channel),75)
         finally:a.lock.release();self.emit()
     def diagnostic(self,aid):
         a=self.adapter(aid);caps=a.caps()
@@ -209,7 +218,9 @@ class Runtime:
         for c in self.config["amplifiers"]:
             row={k:c[k] for k in ("adapter","name","hidden","default_page","volume_limit","advanced","icon")}
             if c["adapter"]=="mqtt":
-                row["profile_schema"]=[{k:v for k,v in x.items() if k not in ("state_topic","command_topic","true_payload","false_payload","state_key","command_key")} for x in c["profile"]["controls"]]
-            elif c["adapter"]=="entity":row["entity_schema"]=[{k:v for k,v in x.items() if k!="ref"} for x in c["entities"]]
+                row["profile_schema"]=[{**{k:v for k,v in x.items() if k not in ("state_topic","command_topic","true_payload","false_payload","state_key","command_key")},"writable_requested":bool(x.get("command_topic")),"state_json":bool(x.get("state_key")),"command_json":bool(x.get("command_key"))} for x in c["profile"]["controls"]]
+                row["availability_requested"]=bool(c["profile"].get("availability_topic"))
+                row["stale_after"]=c["profile"]["stale_after"]
+            elif c["adapter"]=="entity":row["entity_schema"]=[{**{k:v for k,v in x.items() if k!="ref"},"domain":x["ref"]["domain"]} for x in c["entities"]]
             rows.append(row)
-        return {"schema":1,"theme":self.config["theme"],"amplifiers":rows}
+        return {"schema":1,"theme":self.config["theme"],"amplifiers":rows,"default_index":next((i for i,c in enumerate(self.config["amplifiers"]) if c["id"]==self.config["default"]),None)}

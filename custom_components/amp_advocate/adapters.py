@@ -3,7 +3,7 @@ import asyncio
 import time
 from homeassistant.core import callback
 from .model import Capability, Invalid, same, UNKNOWN
-from . import protocol
+from . import protocol, setup_api, speaker_setup
 from .entities import FAB, build_entity, media_caps, native_action, role, resolve_ref, stable_id, SENSITIVE, OVERVIEW, READONLY_ACTIONS
 from .mqtt_profile import decode as mqtt_decode, encode as mqtt_encode
 
@@ -13,13 +13,13 @@ class Adapter:
     def __init__(self,runtime,config):
         self.runtime=runtime; self.hass=runtime.hass; self.config=config
         self.lock=asyncio.Lock(); self.last_command=0; self.last_refresh=0; self.results={}
-        self.targets={}; self.latency=None
+        self.targets={}; self.latency=None;self.snapshots={}
     def entities(self):
         return self.runtime.device_entities(self.config)
     def caps(self): return []
     async def start(self): pass
     async def stop(self): pass
-    async def refresh(self): pass
+    async def refresh(self,page=None,channel=None): pass
     async def send(self,c,value,context): raise Invalid("Not supported.")
     async def native_send(self,c,value,context):
         old=self.targets.get(c.id)
@@ -75,6 +75,7 @@ class FabAdapter(Adapter):
         super().__init__(runtime,config)
         self.receiver=None; self.coordinator=None;self.advertised={};self.values={};self.events={};self.blocks={};self.pending=None
         self.bridge_version=None;self.context_signature=None; self.advertised_zones=None
+        self.setup_docs={};self.setup_at={};self.setup_targets={};self.block_at={};self.speaker_targets={};self.eq_channel=None;self.eq_choices={};self.last_http=0;self.snapshots={}
     def entry(self): return self.runtime.fab_entry(self.config)
     def attach(self):
         entry=self.entry()
@@ -89,7 +90,7 @@ class FabAdapter(Adapter):
         if receiver:
             try: receiver.register_callback("ALL",self.on_telnet)
             except Exception:self.receiver=self.coordinator=None
-        self.advertised={};self.values={};self.blocks={};self.events={}
+        self.advertised={};self.values={};self.blocks={};self.events={};self.block_at.clear();self.setup_docs.clear();self.setup_at.clear();self.setup_targets.clear();self.eq_choices={};self.snapshots.clear()
     def detach(self):
         if self.receiver:
             try:self.receiver.unregister_callback("ALL",self.on_telnet)
@@ -98,20 +99,21 @@ class FabAdapter(Adapter):
     async def stop(self): self.detach()
     def on_telnet(self,zone,event,param):
         if not all(isinstance(x,str) for x in (zone,event,param)): return
-        raw=(("Z2" if zone=="Zone2" else "Z3" if zone=="Zone3" else "")+event+param)
-        now=time.monotonic()
+        prefix="Z2" if zone=="Zone2" else "Z3" if zone=="Zone3" else ""
+        raw=(prefix if prefix and not event.startswith(prefix) else "")+event+param
+        now=time.monotonic();changed=False
         for s in protocol.SPECS:
             if s.zone=="Main" and zone in ("Zone2","Zone3"): continue
             if s.zone!="Main" and zone!=s.zone: continue
             value=protocol.decode(s,raw)
             if value is not None:
-                self.values[s.key]=(value,now);self.events[s.key]=now
+                self.values[s.key]=(value,now);self.events[s.key]=now;changed=True
                 if self.pending and self.pending[0]==s.key and not self.pending[1].done():self.pending[1].set_result(value)
         if self.pending and self.pending[0] in protocol.BLOCKS:
             prefix=protocol.BLOCKS[self.pending[0]][3]
-            if raw.startswith(prefix) and len(raw)<100 and len(self.blocks.get(self.pending[0],[]))<80:
-                self.blocks.setdefault(self.pending[0],[]).append(raw[len(prefix):].strip())
-        self.runtime.emit()
+            if raw.startswith(prefix) and raw[len(prefix):].strip()!="END" and len(raw)<100 and len(self.blocks.get(self.pending[0],[]))<80:
+                self.blocks.setdefault(self.pending[0],[]).append(raw[len(prefix):].strip());changed=True
+        if changed:self.runtime.emit()
     def native_caps(self):
         self.targets={};result=[];main=None;mode=""
         entry=self.entry()
@@ -155,27 +157,44 @@ class FabAdapter(Adapter):
         # Context invalidation: neither stale mode nor old replies can enable commands.
         signature=(main.state,main.attributes.get("source"),mode) if main else None
         if signature!=self.context_signature:
-            self.context_signature=signature;self.values.clear();self.blocks.clear()
+            self.context_signature=signature;self.values.clear();self.blocks.clear();self.block_at.clear();self.setup_docs.clear();self.setup_at.clear();self.eq_choices={}
         online=bool(main and main.state not in UNKNOWN and main.state not in ("off","standby"))
         connected=bool(self.receiver and getattr(self.receiver,"telnet_healthy",False) and online)
         now=time.monotonic()
         native_keys={role(e,self.entry().unique_id or self.entry().entry_id)[0] for e in self.targets.values()} if self.entry() else set()
         for s in protocol.SPECS:
             if s.zone!="Main" and not any(c.zone==s.zone for c in result):continue
-            if s.key in native_keys:continue
+            if s.key in native_keys or (s.key=="drc" and "drc" in native_keys) or (s.key=="restorer" and "audio_restorer" in native_keys) or (s.key=="dialog_enhancer" and "dialog_enhancer" in native_keys):continue
             value,at=self.values.get(s.key,(None,0))
             c=protocol.describe(s,value,self.advertised,mode,now-at<120,connected)
             # Hide unknown candidates from control pages; Diagnostics still lists them.
             if value is not None:
                 result.append(c)
+                if s.key=="input_mode":
+                    result.append(Capability("input_detected","Reported audio input mode",["Overview","Inputs"],"readout",value,status=c.status,transport=c.transport,evidence=c.evidence,detail="ARC/eARC indicates the receiver’s reported connection, not a separate source."))
         for key,lines in self.blocks.items():
             label,page,_,_=protocol.BLOCKS[key]
-            if lines:result.append(Capability(key,label,[page],"readout"," · ".join(lines),status="available" if connected else "unavailable",evidence="receiver report",transport="Shared Telnet",detail="Read-only configuration report."))
+            if lines and key not in ("speaker_config","speaker_distances","calibration","crossovers"):result.append(Capability(key,label,[page],"readout"," · ".join(lines),status="available" if connected else "unavailable",evidence="receiver report",transport="Shared Telnet",detail="Read-only configuration report."))
+        result.extend(self.setup_caps(connected))
+        scaps,self.speaker_targets=speaker_setup.settings(self.blocks,self.setup_docs,connected and self.config.get("advanced",False))
+        for c in scaps:
+            target=self.speaker_targets.get(c.id)
+            if target and (now-self.block_at.get("speaker_config",0)>120 or now-self.block_at.get(target.block,0)>120 or (target.block in ("crossovers","speaker_distances") and now-self.setup_at.get(("speakers",6 if target.block=="crossovers" else 4),0)>120)):
+                c.writable=False;c.detail="Refresh speaker configuration before editing."
+            if not connected:c.status="unavailable";c.writable=False
+        result.extend(scaps)
         if connected:
             for key,(label,method) in REMOTE.items():
                 if callable(getattr(self.receiver,method,None)):
                     result.append(Capability("remote:"+key,label,["Remote"],"button",readable=False,writable=True,status="available",transport="Shared receiver",evidence="upstream API",detail="One-shot action; no hardware acknowledgment."))
         return self.enrich(result)
+    def discovery_pages(self):
+        pages={s.page for s in protocol.SPECS if s.xml in self.advertised}
+        if "HdmiSetup" in self.advertised:pages.add("Video")
+        if "GraphicEQ" in self.advertised:pages.add("Equalization")
+        if "SpeakerPreset" in self.advertised or "SpeakerAB" in self.advertised:pages.add("Speakers")
+        if "Zone2Setup" in self.advertised and any(e.unique_id.endswith("-Zone2") for e in self.targets.values()):pages.add("Zones")
+        return pages
     async def ask(self,s):
         loop=asyncio.get_running_loop();f=loop.create_future();self.pending=(s.key,f)
         try:
@@ -183,21 +202,32 @@ class FabAdapter(Adapter):
             return await asyncio.wait_for(f,1.2)
         except (TimeoutError,OSError):return None
         finally:self.pending=None
-    async def refresh(self):
+    async def ask_block(self,key):
+        self.blocks[key]=[];self.block_at.pop(key,None)
+        _,_,query,_=protocol.BLOCKS[key]
+        self.pending=(key,asyncio.get_running_loop().create_future())
+        try:
+            await self.receiver.async_send_telnet_commands(query)
+            await asyncio.sleep(.9)
+            if self.blocks[key]:self.block_at[key]=time.monotonic()
+        finally:self.pending=None
+    async def refresh(self,page=None,channel=None):
         self.caps()
         if not self.receiver or not getattr(self.receiver,"telnet_healthy",False):return
-        if time.monotonic()-self.last_refresh<25:raise Invalid("Please wait before refreshing receiver capabilities again.")
+        if time.monotonic()-self.last_refresh<3:raise Invalid("Please wait before refreshing receiver capabilities again.")
         self.last_refresh=time.monotonic()
         start=time.monotonic();receiver=self.receiver;coord=self.coordinator
         async with coord.command_lock:
-            try:
-                xml=await asyncio.wait_for(receiver.async_get_command("/goform/Deviceinfo.xml"),5)
-                self.advertised=protocol.parse_advertisement(xml)
-            except Exception:pass
+            if not self.advertised or page in (None,"Overview","Diagnostics"):
+                try:
+                    xml=await asyncio.wait_for(receiver.async_get_command("/goform/Deviceinfo.xml"),5)
+                    self.advertised=protocol.parse_advertisement(xml)
+                except Exception:pass
             # Only query advertised or known sibling-response scalar capabilities, sequentially.
             _,main,mode=self.native_caps()
             if not main or main.state in (*UNKNOWN,"off","standby"):return
             for s in protocol.SPECS:
+                if page not in (None,"Diagnostics","Overview") and s.page!=page:continue
                 if s.zone!="Main" and s.zone not in getattr(receiver,"zones",{}):continue
                 if s.context and not any(x in mode.upper() for x in s.context):continue
                 if s.xml not in self.advertised and s.key not in {"input_mode","dimmer","center_spread","neural","virtualizer","cinema_eq","loudness","lfc","monitor","hdmi_audio"}:continue
@@ -206,21 +236,156 @@ class FabAdapter(Adapter):
                 except Exception:break
                 await asyncio.sleep(.12)
             # bounded multiline read-only reports, only on explicit refresh
-            for key,(_,_,query,_) in protocol.BLOCKS.items():
+            for key,(_,block_page,query,_) in protocol.BLOCKS.items():
+                if page not in (None,"Diagnostics","Overview",block_page):continue
                 if self.receiver is not receiver:break
-                self.blocks[key]=[];self.pending=(key,asyncio.get_running_loop().create_future())
-                try:
-                    await receiver.async_send_telnet_commands(query)
-                    await asyncio.sleep(.45)
+                try:await self.ask_block(key)
                 except Exception:break
-                finally:self.pending=None
+            if page in ("Video","Equalization","Speakers","Inputs","Diagnostics"):
+                await self.setup_refresh(page,channel)
         self.latency=round(time.monotonic()-start,2)
+    async def setup_request(self,section,index,*,channel=None,payload=None):
+        """Reuse HA HTTP client; only fixed endpoints on the enrolled local IP.
+        No extra polling, redirects, retries, credentials or arbitrary paths.
+        """
+        from homeassistant.helpers.httpx_client import get_async_client
+        if section not in setup_api.READS or index not in setup_api.READS[section]:raise Invalid("Unsupported setup request.")
+        if payload is not None and (index not in setup_api.WRITES.get(section,set()) or len(payload)>8192):raise Invalid("Unsupported setup write.")
+        if channel is not None and (section,index)!=("audio",10):raise Invalid("Invalid channel query.")
+        r=self.receiver
+        if not r or not getattr(r,"telnet_healthy",False):raise Invalid("Receiver unavailable.")
+        host=setup_api.local_host(r.host)
+        params={"type":index}
+        if channel is not None:
+            if type(channel) is not int or not 0<=channel<32:raise Invalid("Invalid equalizer channel.")
+            params.update(opt1=channel,opt2=0)
+        if payload is not None:params["data"]=payload
+        delay=.65-(time.monotonic()-self.last_http)
+        if delay>0:await asyncio.sleep(delay)
+        if self.receiver is not r or not self.entry():raise Invalid("Receiver binding changed.")
+        self.last_http=time.monotonic()
+        client=get_async_client(self.hass)
+        action="set_config" if payload is not None else "get_config"
+        url=f"http://{host}:11080/ajax/{section}/{action}"
+        async with client.stream("GET",url,params=params,timeout=3.0,follow_redirects=False) as response:
+            response.raise_for_status()
+            data=bytearray()
+            async for chunk in response.aiter_bytes():
+                data.extend(chunk)
+                if len(data)>setup_api.MAX_XML:raise Invalid("Setup response too large.")
+        if payload is not None:return
+        doc=setup_api.document(data.decode("utf-8"))
+        self.setup_docs[(section,index)]=doc;self.setup_at[(section,index)]=time.monotonic()
+        return doc
+
+    async def setup_refresh(self,page,channel=None):
+        groups={"Video":[("video",i) for i in (1,3,4,7,11,14)],"Equalization":[("audio",i) for i in (1,9,10)],
+                "Speakers":[("speakers",i) for i in (1,4,6,15,17)],"Inputs":[("globals",7)],
+                "Diagnostics":[("general",12)]}
+        for section,index in groups.get(page,[]):
+            try:
+                if (section,index)==("audio",10):
+                    root=await self.setup_request(section,index,channel=channel)
+                    curve=setup_api.eq_curve(root)
+                    self.eq_choices=curve.channels if curve else {}
+                    self.eq_channel=curve.channel if curve else None
+                    if channel is not None and self.eq_channel!=channel:raise Invalid("Receiver did not report requested EQ channel.")
+                else:await self.setup_request(section,index)
+            except Exception:
+                self.setup_at.pop((section,index),None)
+                if (section,index)==("audio",10):self.eq_choices={};self.eq_channel=None
+
+    def setup_caps(self,connected):
+        now=time.monotonic()
+        # Keep previous readouts visible after a timeout; never enable stale writes.
+        allow=bool(connected and self.config.get("advanced",False))
+        docs=self.setup_docs
+        targets=setup_api.video_settings(docs,allow and now-self.setup_at.get(("video",1),0)<120)
+        self.setup_targets=targets
+        result=[]
+        for s in targets.values():
+            c=s.capability
+            if now-self.setup_at.get((s.section,s.index),0)>120:
+                c.writable=False;c.detail="Refresh required before editing."
+            result.append(c)
+        curve,eq=setup_api.eq_settings(docs,allow and all(now-self.setup_at.get(("audio",i),0)<120 for i in (1,9,10)))
+        result.extend(eq)
+        result.extend(setup_api.speaker_reports(docs))
+        for c in setup_api.reported_source_rows(docs):
+            # Skip zone source lists unless the integration has that zone enrolled.
+            if c.zone=="Main" or any(e.unique_id.endswith("-"+c.zone) for e in self.targets.values()):result.append(c)
+        doc=docs.get(("general",12))
+        if doc is not None and doc.tag=="Information":
+            for tag,label in (("Version","Receiver firmware"),("DTSVersion","DTS firmware")):
+                v=doc.findtext("Firmware/"+tag)
+                if v:result.append(Capability("web:firmware:"+tag,label,["Diagnostics"],"readout",v[:80],status="available",transport="Local setup API",evidence="receiver setup report"))
+        for c in result:
+            if not connected:
+                c.status="unavailable";c.writable=False
+            elif not self.config.get("advanced") and c.kind!="readout":c.detail="Enable advanced controls in Amplifier settings, then refresh."
+        return result
+
+    async def setup_send(self,c,value):
+        if not self.config.get("advanced"):raise Invalid("Advanced controls are disabled.")
+        if c.id.startswith("eq:"):
+            _,channel,tag=c.id.split(":")
+            if not channel.isdecimal() or tag not in setup_api.EQ_TAGS:raise Invalid("Invalid EQ band.")
+            ch=int(channel)
+            await self.setup_request("audio",1)
+            await self.setup_request("audio",9)
+            await self.setup_request("audio",10,channel=ch)
+            old,controls=setup_api.eq_settings(self.setup_docs,True)
+            current=next((x for x in controls if x.id==c.id),None)
+            if not current or not old or old.channel!=ch or not same(current.value,c.value):raise Invalid("Equalizer context changed; refresh again.")
+            current.validate(value)
+            bands=dict(old.bands);bands[tag]=value
+            self.snapshots[c.id]=c.value
+            await self.setup_request("audio",10,payload=old.payload(bands))
+            await asyncio.sleep(.8)
+            doc=await self.setup_request("audio",10,channel=ch);after=setup_api.eq_curve(doc)
+            return "receiver reported complete EQ curve" if after and after.channel==ch and after.bands==bands else "unconfirmed — EQ readback differs"
+        s=self.setup_targets.get(c.id)
+        if not s:raise Invalid("Setting is no longer available.")
+        await self.setup_request(s.section,1)
+        await self.setup_request(s.section,s.index)
+        current=setup_api.video_settings(self.setup_docs,True).get(c.id)
+        if not current or not same(current.capability.value,c.value):raise Invalid("Setting changed; refresh and review again.")
+        payload=current.payload(value)
+        self.snapshots[c.id]=c.value
+        await self.setup_request(s.section,s.index,payload=payload)
+        await asyncio.sleep(.8)
+        await self.setup_request(s.section,s.index)
+        after=setup_api.video_settings(self.setup_docs,True).get(c.id)
+        return "receiver reported requested value" if after and same(after.capability.value,value) else "unconfirmed — setup readback differs"
+
     async def send(self,c,value,context):
-        if c.id in self.targets:return await self.native_send(c,value,context)
+        if c.id in self.targets:
+            if c.risk=="sensitive":self.snapshots[c.id]=c.value
+            return await self.native_send(c,value,context)
         self.attach()
         r=self.receiver
         if not r or not getattr(r,"telnet_healthy",False):raise Invalid("Shared receiver connection is unavailable.")
         async with self.coordinator.command_lock:
+            if c.id.startswith("speaker:"):
+                target=self.speaker_targets.get(c.id)
+                if not target or not self.config.get("advanced"):raise Invalid("Speaker setting is unavailable.")
+                await self.ask_block("speaker_config")
+                if target.block=="crossovers":await self.setup_request("speakers",6)
+                elif target.block=="speaker_distances":await self.setup_request("speakers",4)
+                await self.ask_block(target.block)
+                _,targets=speaker_setup.settings(self.blocks,self.setup_docs,True)
+                actual=targets.get(c.id)
+                if not actual or not same(actual.cap.value,c.value):raise Invalid("Speaker configuration changed; refresh and review again.")
+                command=actual.wire(value)
+                self.snapshots[c.id]=c.value
+                await r.async_send_telnet_commands(command)
+                await asyncio.sleep(.25)
+                await self.ask_block(target.block)
+                _,targets=speaker_setup.settings(self.blocks,self.setup_docs,True)
+                reported=targets.get(c.id)
+                return "receiver reported requested calibration value" if reported and same(reported.cap.value,value,c.step) else "unconfirmed — calibration readback differs"
+            if c.id.startswith(("web:","eq:")):
+                return await self.setup_send(c,value)
             if c.id.startswith("remote:"):
                 method=REMOTE.get(c.id.split(":")[1])
                 if not method:raise Invalid("Unknown remote action.")
@@ -229,8 +394,11 @@ class FabAdapter(Adapter):
             s=protocol.BY_KEY.get(c.id)
             if not s:raise Invalid("Unknown control.")
             actual=next((x for x in self.caps() if x.id==c.id),None)
-            if actual is None:raise Invalid("Capability changed.")
+            if actual is None or not same(actual.value,c.value):raise Invalid("Capability changed. Refresh and review again.")
+            reported_before=await self.ask(s)
+            if not same(reported_before,actual.value,actual.step):raise Invalid("Receiver state changed or is unconfirmed. Refresh again.")
             command=protocol.encode(s,actual,value)
+            if c.risk=="sensitive":self.snapshots[c.id]=c.value
             await r.async_send_telnet_commands(command)
             await asyncio.sleep(.25)
             reported=await self.ask(s)
@@ -263,7 +431,7 @@ class TopicAdapter(Adapter):
             try:fn()
             except Exception:pass
         self.subscriptions=[];self.bound=False
-    async def refresh(self):
+    async def refresh(self,page=None,channel=None):
         if not self.bound:await self.start()
     def caps(self):
         p=self.config["profile"];result=[];now=time.monotonic()

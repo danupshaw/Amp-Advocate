@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import logging
+import inspect
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import Context
@@ -32,7 +33,8 @@ async def async_setup_entry(hass,entry):
         shared["static"]=True
     try:
         await runtime.start()
-        await panel_custom.async_register_panel(hass=hass,frontend_url_path=DOMAIN,webcomponent_name="amp-advocate-panel",module_url=f"{STATIC}/panel.js?v={runtime.runtime_version}",sidebar_title="Amp Advocate",sidebar_icon="mdi:amplifier",require_admin=True,embed_iframe=False)
+        extra={"handle_safe_area":True} if "handle_safe_area" in inspect.signature(panel_custom.async_register_panel).parameters else {}
+        await panel_custom.async_register_panel(hass=hass,frontend_url_path=DOMAIN,webcomponent_name="amp-advocate-panel",module_url=f"{STATIC}/panel.js?v={runtime.runtime_version}",sidebar_title="Amp Advocate",sidebar_icon="mdi:amplifier",require_admin=True,embed_iframe=False,**extra)
     except Exception:
         await runtime.stop()
         raise
@@ -79,7 +81,7 @@ async def request(hass,connection,msg):
         elif op=="save":result=await r.save(p)
         elif op=="prepare":result=r.prepare(p["amp"],p["capability"],p["value"],user)
         elif op=="command":result=await r.command(p["amp"],p["capability"],p["value"],user,ctx,p.get("token"))
-        elif op=="refresh":await r.refresh(p["amp"]);result=r.snapshot()
+        elif op=="refresh":await r.refresh(p["amp"],p.get("page"),p.get("channel"));result=r.snapshot()
         elif op=="diagnostics":result=r.diagnostic(p["amp"])
         elif op=="portable":result=r.portable()
         else:raise Invalid("Unsupported operation.")

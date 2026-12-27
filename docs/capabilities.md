@@ -13,7 +13,7 @@
 | Auro-Matic Strength | R | no | PSAUROST; captured 0–15 advertised range; installed library's 1–16 conflict, main branch source 00–15; retain read-only until physical mapping is checked |
 | Center Spread / Neural:X / Speaker Virtualizer | R | conditional | PSCES / PSNEURAL / PSSPV; mode-gated |
 | Cinema EQ / Loudness Management | R | conditional | PSCINEMA EQ. / PSLOM; advertisement + fresh state |
-| Dialogue Control / LFE / Bass Sync | R | no | PSDIC / PSLFE / PSBSC; mapping pending |
+| Dialogue Control / LFE / Bass Sync | R | conditional / LFE read only | PSDIC / PSLFE / PSBSC; numeric bounds require positive advertisement |
 | Dialogue Enhancer / DRC / Restorer / other existing processing | E | E | Only enrolled existing controls |
 | IMAX audio settings | R | conditional | PSIMAX / PSIMAXAUD, IMAX context |
 | Audyssey MultEQ, Dynamic EQ, Dynamic Volume, Reference Offset | E | E | Existing entities; do not modify calibration data |
@@ -21,21 +21,21 @@
 | Dirac Live | R | no | PSDIRAC; no setter until filter mapping checked |
 | Tone control | E/R | E/conditional | Existing entity or PSTONE CTRL |
 | Bass / treble | E/R | E/read-only supplemental | Numeric wire mapping pending |
-| Graphic EQ per frequency / graphical EQ | unknown | no | Setup web API not implemented |
+| Graphic EQ per frequency / graphical EQ | R | conditional | Setup API full curve, editable menu, valid channel and MultEQ off; advanced opt-in |
 | Channel trims / subwoofer / preset | E | E | Existing available entity; exact registered channel |
 | Speaker layout / amp assignment | unknown | no | Advanced configuration not implemented |
-| Distance, crossover, calibration levels, speaker configuration | R | no | SSSDE / SSCFR / SSLEV / SSSPC bounded reports; keep distinct from source trims |
+| Distance, crossover, calibration levels, speaker configuration | R | conditional | SSSDE / SSCFR / SSLEV / SSSPC; configured channels only, metric unit and discrete crossover list; sensitive with fresh readback |
 | Front A/B | R | conditional | PSFRONT, sensitive routing change |
 | Zone power, volume, mute, source | E | E | Exact registered Zone2/Zone3 media player; no unconfigured zone control |
-| Zone 2 L/R output levels | unknown | no | Z2CVFL / Z2CVFR candidate; per-channel mapping pending |
+| Zone 2 L/R output levels | R | no | Z2CVFL / Z2CVFR candidate; per-channel mapping pending |
 | Zone 2 bass, treble, stereo/mono, HPF; All Zone Stereo | R | no | Zone-scoped queries only; no supplemental setters |
 | Zone sleep, fixed/variable output, limits | E/unknown | E/unknown | Existing exposed entity only; advanced setup not implemented |
 | Source list, names, visibility | E/R | E/no | Source selection existing; SSFUN / SSSOD reports only |
 | Input assignment incl HDMI/optical/coax/analog, per-input level | unknown | no | Web setup editor not implemented |
 | HDMI monitor and audio output | R | conditional | VSMONI / VSAUDIO, sensitive |
-| HDMI control, ARC/eARC configuration, switching, passthrough, power-off | E/unknown | E/unknown | Existing entity only; supplemental setup API not implemented |
+| HDMI control, ARC configuration, switching, passthrough, power-off | R | conditional | Setup API type 3; editable menu fields, advanced opt-in, sensitive confirmation |
 | Video processing, Auto Lip Sync | R | conditional | VSVPM / SSHOSALS |
-| Audio delay, format, HDCP, resolution, HDR, color | E/unknown | E/unknown | Existing exposed entities only; setup API not implemented |
+| Audio delay, format, HDCP, resolution, HDR, color | E/R | E/conditional | Existing diagnostic sensors; per-input format/HDCP selectors only when explicit options advertised |
 | Front display brightness | R | conditional | DIM |
 | Remote navigation / setup / info / option / channel dialog | S | S | Existing receiver API, one-shot; no readback claim |
 | Diagnostics / refresh | E/R | n/a | Sanitized export omits IDs, names, addresses, state contents; bounded refresh |
@@ -50,3 +50,5 @@ Conditional supplemental setters require the reviewed upstream runtime, healthy 
 - denonavr 1.3.3 and current source commit `a8209c44f036661b2ec3e908510464f7904263a2`.
 - LaserGuruGuy/denon_avr X3900H-generation Deviceinfo and Telnet fixture and protocol documentation.
 - Private companion capability audit: used as research guidance only; private inventory not redistributed.
+
+Setup API accesses only fixed allowlisted paths on the enrolled receiver’s private IP using the shared HA HTTP client; no redirects, no background polling, no unrestricted proxy. Local HTTP 11080 matches the existing integration; use a trusted LAN. Additional controls require a separate advance-control opt-in, fresh response and backend validation.

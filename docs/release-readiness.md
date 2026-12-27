@@ -3,16 +3,16 @@
 This candidate is **not a stable release**. No hardware write was authorized or performed during development.
 
 ## Verification
-- Offline Python model, protocol, MQTT validation and exact entity targeting tests: 20 passed.
+- Offline Python model, protocol, MQTT validation and exact entity targeting tests: 40 passed.
 - Python compilation and packaged JS syntax validation: passed.
-- Home Assistant integration runtime: not verified. Local HA install failed building a dependency (Python development headers unavailable).
-- Desktop/mobile actual browser checks and screenshots: not verified; local Chromium unavailable and browser download blocked by execution network restrictions. CI includes browser test and screenshot artifact.
+- Home Assistant 2025.12.0 import: passed on CI run 2 after pinning compatible DNS dependencies. Actual lifecycle testing is now configured for 2025.12.0 and 2026.12.3.
+- Browser CI found a native event-routing bug in the candidate; fixed by registering delegated listeners. Final browser rerun and screenshots pending.
 - Live HA read-only inventory: TheFab21 1.12.0 loaded and configured for Telnet; separate custom MQTT amplifier device present. No raw hardware queries or setters were sent.
 - Live command verification: pending separately authorized grouped tests.
 - Governing standard: Upshaw HA development standards v1.7.0 reviewed. A distinct centralized security document could not be identified; security conformance is not complete.
 
 ## Outstanding work
-Complete actual HA setup/unload/migration/permission tests and browser checks first. Validate bridge runtime and receiver discovery without setters. Obtain live reversible tests for selected routine controls and Auro wire mapping. Confirm actual model-specific option/range/context behavior, then expand advanced setup web API and per-channel calibration, input assignments, graphic EQ, HDMI/ARC, zone configuration, actual speaker topology visualization, preset recall safety, and portable mapping import. See capability matrix for detail. Do not enable unverified hardware setters merely to fill a page.
+Complete actual HA setup/unload/migration/permission tests and browser checks first. Validate bridge runtime and receiver discovery without setters. Obtain live reversible tests for selected routine controls and Auro wire mapping. Confirm actual model-specific option/range/context behavior, then validate the implemented setup API HDMI/ARC, EQ and configured speaker calibration mappings. Remaining gaps: physical input assignment and names/visibility setters, amp-layout assignment and restoration, some advanced zone and unadvertised per-input format choices, preset recall and hardware validation. Portable schema import now stages device/topic rebinding; test it against mixed profiles. See capability matrix for detail. Do not enable unverified hardware setters merely to fill a page.
 
 ## Proposed hardware validation (requires separate authorization)
 1. Read-only refresh of existing powered receiver, compare source, input mode, sound mode, actual speaker state and reported settings with the receiver UI.
