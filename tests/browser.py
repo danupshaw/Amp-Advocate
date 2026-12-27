@@ -38,7 +38,11 @@ with sync_playwright() as pw:
         p.evaluate("window.failSnapshot=true;pushState()")
         p.wait_for_timeout(700)
         assert p.locator(".status-area").first.is_hidden()
+        if name=="desktop":
+            expect(p.locator(".refresh-health")).to_be_visible(timeout=8000)
+            assert p.locator(".status-area").first.is_hidden()
         p.evaluate("window.failSnapshot=false;pushState()")
+        expect(p.locator(".refresh-health")).not_to_be_visible(timeout=10000)
         p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}.jpg"),type="jpeg",quality=84)
         assert p.locator(".overview-card").count()==1
         assert p.locator(".amp-nav button[data-action=settings]").evaluate("e=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth)<30")
@@ -150,6 +154,7 @@ with sync_playwright() as pw:
                 prior=now
             print("rendered spinner uninterrupted for >20s",now)
             assert p.locator(".command-toast").first.is_hidden()
+            expect(p.locator(".power-status")).to_contain_text("Powering")
             p.emulate_media(reduced_motion="reduce")
             assert spinner.evaluate("e=>getComputedStyle(e).animationName")=="none"
             p.emulate_media(reduced_motion="no-preference")

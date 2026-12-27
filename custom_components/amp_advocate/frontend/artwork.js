@@ -5,6 +5,7 @@ export class ArtworkLoader {
  sync(root,ready){
   this.visible=new Map();
   for(const img of root.querySelectorAll(".media-art[data-artwork-key]")){
+   if(img.closest("dialog")&&!img.closest("dialog").open)continue;
    let sources;try{sources=JSON.parse(img.dataset.artworkSources)}catch{continue}
    const key=img.dataset.artworkKey;if(!key||!sources?.length)continue;
    if(!this.visible.has(key))this.visible.set(key,[]);

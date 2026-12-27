@@ -73,7 +73,7 @@ export function expandedCard(p,s,theme,extra=""){
  const primary=p.target==="primary",hasMedia=!!p.integrated||!primary;
  const art='<div class="popup-art">'+artwork(p,theme,undefined,false)+'</div>';
  const status='<span class="status '+esc(p.state)+'">'+esc(p.state)+'</span>';
- const header='<div class="dialog-head"><div class="media-device-heading"><h2 class="amp-name">'+(primary?Icon(p.icon||"speaker"):"")+esc(p.name)+'</h2>'+(primary?'<div class="media-model">'+esc(p.model)+'</div>':"")+'</div>'+(primary?power(p):open(p,"media-close","Close","x"))+'</div>';
+ const header='<div class="dialog-head"><div class="media-device-heading"><h2 class="amp-name">'+(primary?Icon(p.icon||"speaker"):"")+esc(p.name)+'</h2>'+(primary?'<div class="media-model"><span class="device-model">'+esc(p.model)+'</span><span class="power-status" data-status-slot role="status" hidden></span></div>':"")+'</div>'+(primary?power(p):open(p,"media-close","Close","x"))+'</div>';
  const details=status+(hasMedia?'<h2 class="signature">'+esc(inactive(p)?"No media":p.title||p.source||"No media")+'</h2>'+(p.album?'<div class="artist signature">'+esc(p.album)+'</div>':"")+(p.artist?'<div class="artist signature">'+esc(p.artist)+'</div>':"")+transport(p,true):"")+volume(p)+(hasMedia?progress(p):"");
  return '<article '+playerAttributes(p,s,"expanded-player "+(primary?"overview-card primary-player"+(!hasMedia?" amplifier-only":""):"secondary-expanded"))+' data-stable="'+(primary?"overview":"secondary-expanded")+'">'+backdrop(p,s)+header+'<div class="expanded">'+(hasMedia?'<div>'+art+'</div>':"")+'<div>'+details+'</div></div>'+extra+'</article>'
 }
@@ -94,11 +94,10 @@ export function modelFor(a,target){
 // is same-origin and error handling never substitutes fictitious artwork.
 export function setupMediaArt(root,cache,loader){
  loader.sync(root,(img,src)=>{
-   const card=img.closest(".player");if(!card)return;card.dataset.artReady="true";
-   if(!card.classList.contains("gradient"))return;
+   const card=img.closest(".player");if(!card)return;if(!card.classList.contains("gradient")){card.dataset.artReady="true";return}
    let colors=cache.get(src);
    if(!colors){try{const c=document.createElement("canvas");c.width=c.height=32;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,32,32);const data=ctx.getImageData(2,2,28,28).data,bins=new Map();for(let i=0;i<data.length;i+=4){if(data[i+3]<180)continue;const rgb=[data[i],data[i+1],data[i+2]],k=rgb.map(v=>Math.floor(v/48)).join(","),bin=bins.get(k)||{n:0,sum:[0,0,0]};bin.n++;rgb.forEach((v,j)=>bin.sum[j]+=v);bins.set(k,bin)}const ranked=[...bins.values()].sort((a,b)=>b.n-a.n),first=ranked[0];if(first){const rgb=first.sum.map(v=>v/first.n),second=ranked.find(b=>b.n>=first.n*.22&&b.sum.map(v=>v/b.n).some((v,i)=>Math.abs(v-rgb[i])>75));colors=[rgb,second?second.sum.map(v=>v/second.n):rgb.map(v=>v*.55+60)]}}catch{}if(colors){if(cache.size>=128)cache.delete(cache.keys().next().value);cache.set(src,colors)}}
-   if(colors){const css=rgb=>"rgb("+rgb.map(Math.round).join(",")+")";card.style.setProperty("--card-palette",css(colors[0]));card.style.setProperty("--card-palette2",css(colors[1]));const light=colors.map(rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4})).map(([r,g,b])=>.2126*r+.7152*g+.0722*b).reduce((a,b)=>a+b,0)/2;card.style.setProperty("--art-foreground",light<.35?"#fff":"#211710")}
+   if(colors){card.dataset.artReady="true";const css=rgb=>"rgb("+rgb.map(Math.round).join(",")+")";card.style.setProperty("--card-palette",css(colors[0]));card.style.setProperty("--card-palette2",css(colors[1]));const light=colors.map(rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4})).map(([r,g,b])=>.2126*r+.7152*g+.0722*b).reduce((a,b)=>a+b,0)/2;card.style.setProperty("--art-foreground",light<.35?"#fff":"#211710")}
 
   });
 }

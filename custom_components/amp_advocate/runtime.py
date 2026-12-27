@@ -95,6 +95,8 @@ class Runtime:
         return [e for e in er.async_entries_for_device(er.async_get(self.hass),d.id,include_disabled_entities=False) if e.platform==domain and not e.disabled_by]
     def device_has_entry(self,d,entry_id):
         # DeviceEntry.config_entries is deprecated on newer HA; use registry lookup.
+        current=getattr(d,"config_entry_id",None)
+        if current is not None:return current==entry_id
         registry=dr.async_get(self.hass)
         return any(row.id==d.id for row in dr.async_entries_for_config_entry(registry,entry_id))
     def fab_entry(self,c):

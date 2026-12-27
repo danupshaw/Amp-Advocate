@@ -24,7 +24,7 @@ def safe_artwork(value):
         try:
             if not ipaddress.ip_address(host).is_global:return None
         except ValueError:
-            if not re.fullmatch(r"[a-z0-9.-]+",host):return None
+            if not re.fullmatch(r"[a-z0-9.-]+",host) or all(re.fullmatch(r"(?:0x[0-9a-f]+|[0-9]+)",part) for part in host.split(".")):return None
         _=parts.port
         return value
     except (ValueError,UnicodeError):

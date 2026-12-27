@@ -30,6 +30,7 @@ function patch(old,fresh,active,force=false){
  if(old.nodeType!==fresh.nodeType||old.nodeName!==fresh.nodeName||key(old)!==key(fresh)){old.replaceWith(fresh.cloneNode(true));return}
  if(old.nodeType===3){if(old.data!==fresh.data)old.data=fresh.data;return}
  if(old.nodeType!==1)return;
+ if(old.hasAttribute("data-status-slot")&&fresh.hasAttribute("data-status-slot"))return;
  const interactive=old===active&&["INPUT","SELECT","TEXTAREA"].includes(old.tagName);
  if(interactive&&!force)return;
  if(old.tagName==="IMG"&&old.classList.contains("media-art")&&old.dataset.artworkKey===fresh.dataset.artworkKey&&old.dataset.artworkSources===fresh.dataset.artworkSources)return;
@@ -227,7 +228,7 @@ class AmpAdvocate extends HTMLElement {
   return '<section class="amp-card receiver-remote">'+(find("source")?this.control(find("source")):"")+(zones.length>1?'<label class="field"><span class="field-title">Zone '+info("zone","Receiver zone")+'</span><select data-action="remote-zone">'+zones.map(z=>option(z,z==="Main"?"Main Zone":z,zone)).join("")+'</select></label>':"")+
    '<div class="remote-power">'+["power","mute"].map(k=>find(k)?this.control(find(k)):"").join("")+'</div><div class="actions remote-volume">'+adjust(-1,"Volume −")+ (volume?'<span class="value">'+esc(fmt(volume))+'</span>':"")+adjust(1,"Volume +")+'</div>'+
    (zone==="Main"&&cs.some(c=>c.id.startsWith("remote:"))?'<div class="remote-grid">'+button("info")+'<span></span>'+button("options")+'<span></span>'+button("up")+'<span></span>'+button("left")+button("enter")+button("right")+'<span></span>'+button("down")+'<span></span>'+button("back")+'<span></span>'+button("setup")+'</div>':"")+
-   cs.filter(c=>["monitor","sleep_timer","next_input"].includes(role(c))||c.id==="monitor").map(c=>this.control(c)).join("")+categoryButtons+quickButtons+
+   cs.filter(c=>["monitor","sleep_timer","next_input"].includes(role(c))||c.id==="monitor").map(c=>this.control(c.id==="monitor"?{...c,label:"HDMI Out"}:c)).join("")+categoryButtons+quickButtons+
    '</section>';
  }
  diagnostics(a){
@@ -299,6 +300,13 @@ class AmpAdvocate extends HTMLElement {
     const v=el.dataset.value;pending=v===String(op.requested)||v===JSON.stringify(op.requested)
    }
    pendingIndicator(el,pending,op?.message)
+  }
+  const power=this.root.querySelector(".primary-player .dialog-head button[data-cap]"),powerStatus=this.root.querySelector(".primary-player .power-status"),deviceModel=this.root.querySelector(".primary-player .device-model");
+  if(powerStatus&&deviceModel){
+   const op=power&&this.op(power.dataset.amp||this.ui.amp,power.dataset.cap),busy=power?.hasAttribute("aria-busy");
+   const label=busy?(op?.message||"Waiting for amplifier confirmation…"):"";
+   if(powerStatus.textContent!==label)powerStatus.textContent=label;
+   powerStatus.hidden=!busy;deviceModel.hidden=!!busy;
   }
   for(const el of this.root.querySelectorAll('button[data-action="save"],button[data-action="discover"],button[data-action="refresh"],button[data-action="refresh-page"],select[data-action="eq-channel"],select[data-action="discovery-tier"]')){
    const action=el.dataset.action;pendingIndicator(el,action==="save"?this.saveBusy:action==="discover"||action==="discovery-tier"?!!this.discoverBusy:!!this.pending)

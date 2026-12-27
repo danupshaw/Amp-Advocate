@@ -158,6 +158,7 @@ button[aria-busy="true"]>svg,button[aria-busy="true"]>:not(.pending-spinner){vis
 input[aria-busy="true"],select[aria-busy="true"]{outline:1px solid var(--cr-accent);outline-offset:1px;cursor:progress}
 .refresh-health{position:absolute;z-index:14;bottom:calc(50px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:92%;width:max-content;pointer-events:none;line-height:1.2;font-size:12px;color:var(--cr-muted);background:var(--cr-surface);padding:4px;border-radius:6px}
 .refresh-health[hidden]{display:none}
+.media-model{min-height:16px}.media-model .power-status[hidden],.media-model .device-model[hidden]{display:none}
 .player.inactive-player{--card-line:var(--cr-line);background:var(--cr-surface);box-shadow:none;color:var(--cr-text)}
 .player.inactive-player .backdrop{display:none}
 .player.gradient:not([data-art-ready="true"]),.player.blur:not([data-art-ready="true"]),.player.artwork:not([data-art-ready="true"]){background:var(--cr-grad);color:var(--cr-text)}
@@ -174,9 +175,9 @@ input[aria-busy="true"],select[aria-busy="true"]{outline:1px solid var(--cr-acce
 .player.secondary-player .state-row{overflow:hidden}
 @container(max-width:340px){.player.secondary-player:not(.inactive-player){--compact-art:108px}.player.secondary-player:not(.inactive-player) .meta{grid-template-rows:24px 17px 20px 17px 30px}}
 .savebar{padding:0 max(10px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(10px,env(safe-area-inset-left));gap:0}
-.save-actions{justify-content:center;align-items:center;min-height:44px;gap:10px}
+.save-actions{justify-content:center;align-items:flex-end;box-sizing:border-box;min-height:44px;padding-bottom:2px;gap:10px}
 .save-actions button:not(.icon):not(.info-button){position:relative;flex:0 1 auto;width:auto;min-width:0;min-height:34px;height:34px;max-height:34px;line-height:20px;padding:5px 12px;white-space:nowrap;font-size:13px}
-.save-actions button::before{content:"";position:absolute;inset:-5px 0;pointer-events:auto}
+.save-actions button::before{content:"";position:absolute;inset:-8px 0 -2px;pointer-events:auto}
 .settings-open .save-toast,.settings-open .command-toast{bottom:calc(48px + env(safe-area-inset-bottom))}
 .remote-grid{gap:5px 9px}
 .remote-grid button:not(.icon):not(.info-button){height:36px;min-height:36px;padding:3px 5px;white-space:nowrap;overflow-wrap:normal;word-break:normal;line-height:20px}
