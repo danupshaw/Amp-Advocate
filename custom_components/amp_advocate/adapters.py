@@ -3,7 +3,7 @@ import asyncio
 import time
 from homeassistant.core import callback
 from .model import Capability, Invalid, same, UNKNOWN
-from . import protocol, setup_api, speaker_setup
+from . import protocol, setup_api, speaker_setup, supplemental
 from .entities import FAB, build_entity, media_caps, native_action, role, resolve_ref, stable_id, SENSITIVE, OVERVIEW, READONLY_ACTIONS
 from .device_profiles import lookup, profile, duration_minutes, max_safe_percent, detent_percent
 from .mqtt_profile import decode as mqtt_decode, encode as mqtt_encode
@@ -137,6 +137,12 @@ class FabAdapter(Adapter):
         self.receiver=None; self.coordinator=None;self.advertised={};self.values={};self.events={};self.blocks={};self.pending=None
         self.bridge_version=None;self.context_signature=None; self.advertised_zones=None
         self.setup_docs={};self.setup_at={};self.setup_targets={};self.block_at={};self.speaker_targets={};self.eq_channel=None;self.eq_choices={};self.last_http=0;self.snapshots={}
+        self.sound=supplemental.SupplementalSound()
+        self.sound_model="";self.sound_native=set();self.context_entities=set()
+        self.sound_task=None;self.sound_wake=asyncio.Event();self.sound_running=False
+        self.advertisement_attempts=0;self.advertisement_due=0
+        self.sound_guard={}
+        self.sound_diagnostics=[]
     def entry(self): return self.runtime.fab_entry(self.config)
     def attach(self):
         entry=self.entry()
@@ -145,19 +151,126 @@ class FabAdapter(Adapter):
         # The exact 1.12.0 runtime contract was reviewed. Other versions retain entity actions.
         if self.runtime.fab_version!="1.12.0" or not receiver or not coord or not all(callable(getattr(receiver,x,None)) for x in ("register_callback","unregister_callback","async_send_telnet_commands","async_get_command")) or not hasattr(coord,"command_lock"):
             receiver=coord=None
-        if receiver is self.receiver: return
+        if receiver is self.receiver and coord is self.coordinator: return
         self.detach()
         self.receiver=receiver;self.coordinator=coord
         if receiver:
             try: receiver.register_callback("ALL",self.on_telnet)
             except Exception:self.receiver=self.coordinator=None
         self.advertised={};self.values={};self.blocks={};self.events={};self.block_at.clear();self.setup_docs.clear();self.setup_at.clear();self.setup_targets.clear();self.eq_choices={};self.snapshots.clear()
+        # A new bridge cannot inherit current-context values. Historical support
+        # evidence belongs to the explicitly enrolled stable receiver identity.
+        self.sound.context=None
+        self.advertisement_attempts=0;self.advertisement_due=0
+        self.sound_wake.set()
     def detach(self):
         if self.receiver:
             try:self.receiver.unregister_callback("ALL",self.on_telnet)
             except Exception:pass
         self.receiver=self.coordinator=None
-    async def stop(self): self.detach()
+    async def start(self):
+        self.sound_running=True
+        self.observe_sound()
+        self.sound_task=asyncio.create_task(self.auto_sound(),name="amp_advocate_supplemental")
+    async def stop(self):
+        self.sound_running=False
+        if self.sound_task:
+            self.sound_task.cancel()
+            await asyncio.gather(self.sound_task,return_exceptions=True)
+            self.sound_task=None
+        self.detach()
+    def observe_sound(self):
+        # Called by relevant HA state events and the low-frequency health timer.
+        # Never make network calls from the HA event callback or snapshot.
+        self.attach()
+        result,main,mode=self.native_caps()
+        self.sync_sound(result,main,mode)
+    def sync_sound(self,result,main,mode):
+        before=self.sound.context
+        now=time.monotonic()
+        online=bool(main and main.state not in (*UNKNOWN,"off","standby"))
+        power="on" if online else "off" if main and main.state in ("off","standby") else "unknown"
+        connected=bool(online and self.receiver and getattr(self.receiver,"telnet_healthy",False))
+        source=supplemental.normalized(main.attributes.get("source")) if main else None
+        if main and "source" not in main.attributes and before and before.power==power:
+            source=before.source # omission (not an explicit unknown/unavailable report)
+        mode=supplemental.mode_name(mode)
+        # An omitted sensor field in a partial snapshot is distinct from an explicit
+        # unknown/unavailable sensor. Never carry a format across source/mode/power changes.
+        stable=before and (before.power,before.source,before.mode)==(power,source,mode)
+        values={c.semantic:c.value for c in result if c.zone=="Main" and c.semantic in ("audio_format","input_signal","speaker_preset")}
+        def context_value(key,previous):
+            return supplemental.normalized(values[key]) if key in values else previous if stable else None
+        ctx=supplemental.Context(power,source,mode,
+            context_value("audio_format",before.signal if before else None),
+            context_value("input_signal",before.channels if before else None),
+            context_value("speaker_preset",before.preset if before else None),connected)
+        device=self.runtime.device(self.config) if hasattr(self.runtime,"device") else None
+        self.sound_model=getattr(device,"model","") or ""
+        entry=self.entry()
+        self.sound_native={role(e,entry.unique_id or entry.entry_id)[0] for e in self.targets.values()} if entry else set()
+        self.context_entities={e.entity_id for e in self.targets.values() if e.domain=="media_player" or role(e,entry.unique_id or entry.entry_id)[0] in ("sound_mode","audio_format","input_signal","speaker_preset")} if entry else set()
+        if self.sound.observe(ctx,now):
+            if self.pending and len(self.pending)>2 and self.pending[0] in supplemental.KEYS:
+                f=self.pending[1]
+                self.sound_guard[self.pending[0]]=now+2
+                if not f.done():f.set_result(None)
+            if connected and (not before or not before.connected):
+                self.advertisement_attempts=0;self.advertisement_due=now
+            self.sound_wake.set()
+    def sound_duplicate(self,s):
+        return s.key in self.sound_native or (s.key=="restorer" and "audio_restorer" in self.sound_native)
+    def sound_report(self,s,now=None):
+        c,d=self.sound.report(s,self.advertised,self.sound_model,time.monotonic() if now is None else now)
+        if self.sound_duplicate(s):
+            d["visible"]=False;d["writable"]=False;d["retry"]="skipped — existing HA control preferred"
+        return c,d
+    async def auto_sound(self):
+        """One supervised, cancellable read worker per enrolled receiver.
+        A low-frequency health check performs no I/O unless a read is due.
+        Release the upstream command lock between reads so optional I/O cannot
+        monopolize ordinary commands. No second connection, no setters.
+        """
+        while self.sound_running:
+            try:
+                self.sound_wake.clear()
+                self.observe_sound()
+                await self.auto_sound_step()
+            except asyncio.CancelledError:raise
+            except Exception as exc:
+                # Record bounded, sanitized worker failures; no global banner.
+                for key in supplemental.KEYS:self.sound.note(key,"worker failure",type(exc).__name__)
+                self.sound_wake.clear()
+            try:await asyncio.wait_for(self.sound_wake.wait(),1 if self.sound.context and time.monotonic()<self.sound.settle_at else 3)
+            except TimeoutError:pass
+    async def auto_sound_step(self):
+        ctx=self.sound.context
+        now=time.monotonic()
+        if not ctx or not ctx.connected or now<self.sound.settle_at or self.lock.locked() or not self.coordinator or self.coordinator.command_lock.locked():return
+        receiver=self.receiver;coord=self.coordinator;generation=self.sound.generation
+        # Obtain model advertisement once on demand; two bounded attempts on
+        # failure, then wait for reconnect or an explicit refresh.
+        if not self.advertised and self.advertisement_attempts<2 and now>=self.advertisement_due:
+            async with coord.command_lock:
+                if self.receiver is not receiver or self.lock.locked():return
+                self.advertisement_attempts+=1;self.advertisement_due=now+10
+                try:
+                    xml=await asyncio.wait_for(receiver.async_get_command("/goform/Deviceinfo.xml"),5)
+                    if self.receiver is receiver:self.advertised.update(protocol.parse_advertisement(xml))
+                except Exception:pass
+            self.runtime.emit()
+        for s in supplemental.SOUND:
+            self.observe_sound()
+            if self.receiver is not receiver or self.sound.generation!=generation or not self.sound.context.connected or self.lock.locked():break
+            if self.sound_duplicate(s) or not self.sound.evidence(s,self.advertised,self.sound_model) or supplemental.applicability(s,self.sound.context,self.sound_model)[0] is not True or not self.sound.due(s,time.monotonic()) or time.monotonic()<self.sound_guard.get(s.key,0):continue
+            if coord.command_lock.locked():break
+            async with coord.command_lock:
+                if self.lock.locked() or self.receiver is not receiver:break
+                await self.ask(s)
+            await asyncio.sleep(.12)
+        # Re-evaluate immediately on any transition that arrived during this batch.
+        if self.sound.generation!=generation:self.sound_wake.set()
+
     def on_telnet(self,zone,event,param):
         if not all(isinstance(x,str) for x in (zone,event,param)): return
         prefix="Z2" if zone=="Zone2" else "Z3" if zone=="Zone3" else ""
@@ -167,6 +280,29 @@ class FabAdapter(Adapter):
             if s.zone=="Main" and zone in ("Zone2","Zone3"): continue
             if s.zone!="Main" and zone!=s.zone: continue
             value=protocol.decode(s,raw)
+            if s.key in supplemental.KEYS:
+                if value is not None:
+                    record=self.sound.records[s.key]
+                    if not record.evidence:
+                        record.evidence=True;self.sound_wake.set();changed=True
+                    # PS events have no transaction identifier; only a matching
+                    # active query in the confirmed generation can verify a value.
+                    if self.pending and self.pending[0]==s.key and len(self.pending)>2:
+                        pending=self.pending;generation=pending[2]
+                        self.observe_sound()
+                        if generation==self.sound.generation and self.receiver is pending[3] and not pending[1].done():
+                            pending[1].set_result(value)
+                        else:self.sound.note(s.key,"rejected","Obsolete or duplicate response")
+                    else:
+                        self.sound.note(s.key,"skipped","Unsolicited/late response outside query window")
+                        # External parameter changes must be re-read, not copied
+                        # from a possibly obsolete unsolicited event.
+                        if record.phase=="verified" and not same(record.value,value):
+                            record.phase="unverified";record.value=None;record.at=None;record.due=now+supplemental.DEBOUNCE
+                            self.sound_wake.set();changed=True
+                elif self.pending and self.pending[0]==s.key and raw.startswith(s.prefix):
+                    self.sound.note(s.key,"rejected","Unrecognized or out-of-range response")
+                continue
             if value is not None:
                 self.values[s.key]=(value,now);self.events[s.key]=now;changed=True
                 if self.pending and self.pending[0]==s.key and not self.pending[1].done():self.pending[1].set_result(value)
@@ -176,7 +312,7 @@ class FabAdapter(Adapter):
                 self.blocks.setdefault(self.pending[0],[]).append(raw[len(prefix):].strip());changed=True
         if changed:self.runtime.emit()
     def native_caps(self):
-        self.targets={};result=[];main=None;mode=""
+        self.targets={};result=[];main=None;mode="";selected_mode=None
         entry=self.entry()
         if not entry:return [],None,""
         base=entry.unique_id or entry.entry_id
@@ -202,7 +338,7 @@ class FabAdapter(Adapter):
             if key in OVERVIEW and page!="Overview":pages=["Overview",page]
             else:pages=[page]
             if key in ("input_signal","active_speakers"):pages=list(dict.fromkeys(pages+["Speakers","Overview"]))
-            if key=="sound_mode" and state and state.state not in UNKNOWN:mode=state.state
+            if key=="sound_mode" and state and state.state not in UNKNOWN:selected_mode=state.state
             if key in ("sound_category","sleep_timer"):pages=list(dict.fromkeys(pages+["Remote"]))
             # Per-channel controls associated with exact upstream unique IDs, never infer enabled speakers.
             zone="Zone2" if e.unique_id.startswith(base+"_zone2") else "Zone3" if e.unique_id.startswith(base+"_zone3") else "Main"
@@ -214,10 +350,11 @@ class FabAdapter(Adapter):
             if key in ("quick_select","smart_select"):
                 c.writable=False;c.detail="Preset recall may change volume; safe verification is not established.";c.pages=list(dict.fromkeys(c.pages+["Remote"]))
             self.targets[c.id]=e;result.append(c)
-        return result,main,mode
+        return result,main,selected_mode if selected_mode is not None else mode
     def caps(self):
         self.attach()
         result,main,mode=self.native_caps()
+        self.sync_sound(result,main,mode)
         # Context invalidation: neither stale mode nor old replies can enable commands.
         signature=(main.state,main.attributes.get("source"),mode,tuple((c.semantic,c.value) for c in result if c.semantic in ("input_signal","audio_format","speaker_preset"))) if main else None
         if signature!=self.context_signature:
@@ -233,7 +370,13 @@ class FabAdapter(Adapter):
             for cap in result:
                 if cap.zone=="Main" and cap.semantic=="volume":cap.maximum=min(cap.maximum,{"-20 dB":60,"-10 dB":70,"0 dB":80}[hardware])
         native_keys={role(e,self.entry().unique_id or self.entry().entry_id)[0] for e in self.targets.values()} if self.entry() else set()
+        self.sound_diagnostics=[]
         for s in protocol.SPECS:
+            if s.key in supplemental.KEYS:
+                c,diagnostic=self.sound_report(s,now)
+                self.sound_diagnostics.append(diagnostic)
+                if diagnostic["visible"]:result.append(c)
+                continue
             if s.zone!="Main" and not any(c.zone==s.zone for c in result):continue
             if s.key in native_keys and s.key!="quick_recall" or (s.key=="drc" and "drc" in native_keys) or (s.key=="restorer" and "audio_restorer" in native_keys) or (s.key=="dialog_enhancer" and "dialog_enhancer" in native_keys):continue
             value,at=self.values.get(s.key,(None,0))
@@ -244,12 +387,6 @@ class FabAdapter(Adapter):
                     # Recalled presets can contain their own volume; no way to inspect stored volume.
                     c.writable=c.writable and self.config["volume_limit"]==100
                     c.detail="Recall only; saved source, sound mode and possibly volume may change. Disabled when an application limit below 100% is set."
-                if s.key in ("auro_preset","auro_strength","auro_mode"):
-                    signal=" ".join(str(x.value) for x in result if x.semantic=="audio_format" and x.value not in UNKNOWN).upper()
-                    # Explicit native AURO signal required for native decoding mode;
-                    # preset/strength are upmix controls, not native-height decoding.
-                    if s.key=="auro_mode" and ("AURO" not in signal or "SURROUND" in mode.upper()):c.writable=False
-                    if s.key!="auro_mode" and (not signal or "AURO" in signal):c.writable=False
                 result.append(c)
                 if s.key=="input_mode":
                     result.append(Capability("input_detected","Reported audio input mode",["Overview"],"readout",value,status=c.status,transport=c.transport,evidence=c.evidence,detail="ARC/eARC indicates the receiver’s reported connection, not a separate source."))
@@ -283,12 +420,53 @@ class FabAdapter(Adapter):
         if "Zone2Setup" in self.advertised and any(e.unique_id.endswith("-Zone2") for e in self.targets.values()):pages.add("Zones")
         return pages
     async def ask(self,s):
+        if s.key in supplemental.KEYS:
+            return await self.ask_sound(s)
         loop=asyncio.get_running_loop();f=loop.create_future();self.pending=(s.key,f)
         try:
             await self.receiver.async_send_telnet_commands(s.query)
             return await asyncio.wait_for(f,1.2)
         except (TimeoutError,OSError):return None
         finally:self.pending=None
+    async def ask_sound(self,s):
+        self.observe_sound()
+        generation=self.sound.generation
+        ctx=self.sound.context
+        receiver=self.receiver
+        if not receiver or not ctx.connected or not self.sound.evidence(s,self.advertised,self.sound_model) or supplemental.applicability(s,ctx,self.sound_model)[0] is not True or self.sound_duplicate(s):
+            self.sound.note(s.key,"skipped","Context or connection unavailable; existing HA control preferred when present")
+            return None
+        # No query issued within transition debounce, even for manually requested reads.
+        delay=max(self.sound.settle_at,self.sound_guard.get(s.key,0))-time.monotonic()
+        if delay>0:
+            await asyncio.sleep(delay)
+            self.observe_sound()
+            if generation!=self.sound.generation or receiver is not self.receiver:
+                self.sound.note(s.key,"rejected","Context changed before dispatch")
+                return None
+        f=asyncio.get_running_loop().create_future()
+        pending=(s.key,f,generation,receiver)
+        self.pending=pending;self.sound.sent(s.key);self.runtime.emit()
+        try:
+            await asyncio.wait_for(receiver.async_send_telnet_commands(s.query),3.5)
+            value=await asyncio.wait_for(f,1.2)
+            self.observe_sound()
+            if receiver is not self.receiver or generation!=self.sound.generation or value is None:
+                self.sound.note(s.key,"rejected","Obsolete context response")
+                return None
+            self.sound.answered(s.key,value,generation,time.monotonic())
+            return value
+        except asyncio.CancelledError:
+            self.sound.failed(s.key,generation,"cancelled",time.monotonic())
+            raise
+        except Exception as exc:
+            self.sound_guard[s.key]=time.monotonic()+2
+            self.sound.failed(s.key,generation,"timeout" if isinstance(exc,TimeoutError) else type(exc).__name__,time.monotonic())
+            return None
+        finally:
+            if self.pending is pending:self.pending=None
+            if not f.done():f.cancel()
+            self.runtime.emit()
     async def ask_block(self,key):
         self.blocks[key]=[];self.block_at.pop(key,None)
         _,_,query,_=protocol.BLOCKS[key]
@@ -311,7 +489,7 @@ class FabAdapter(Adapter):
             if not self.advertised or page in (None,"Overview","Amplifier settings"):
                 try:
                     xml=await asyncio.wait_for(receiver.async_get_command("/goform/Deviceinfo.xml"),5)
-                    self.advertised=protocol.parse_advertisement(xml)
+                    self.advertised.update(protocol.parse_advertisement(xml))
                 except Exception as exc:self.refresh_report["errors"].append({"operation":"Deviceinfo","error":type(exc).__name__,"timestamp":time.time(),"retry":"on explicit refresh"})
             # Only query advertised or known sibling-response scalar capabilities, sequentially.
             _,main,mode=self.native_caps()
@@ -319,10 +497,15 @@ class FabAdapter(Adapter):
             for s in protocol.SPECS:
                 if page not in (None,"Amplifier settings") and s.page!=page and not (page=="Remote" and s.key=="monitor") and not (page=="Overview" and s.key=="hardware_limit"):continue
                 if s.zone!="Main" and not any(c.zone==s.zone for c in self.native_caps()[0]):continue
-                if s.context and not any(x in mode.upper() for x in s.context):continue
-                if s.xml not in self.advertised and s.key not in {"input_mode","dimmer","center_spread","neural","virtualizer","cinema_eq","loudness","lfc","monitor","hdmi_audio","quick_recall","hardware_limit"}:continue
+                if s.key in supplemental.KEYS:
+                    self.observe_sound()
+                    if self.sound_duplicate(s) or supplemental.applicability(s,self.sound.context,self.sound_model)[0] is not True:
+                        self.sound.note(s.key,"skipped","Not applicable or existing HA control preferred");continue
+                elif s.context and not any(x in mode.upper() for x in s.context):continue
+                if s.xml not in self.advertised and not (s.key in supplemental.KEYS and self.sound.evidence(s,self.advertised,self.sound_model)) and s.key not in {"input_mode","dimmer","center_spread","neural","virtualizer","cinema_eq","loudness","lfc","monitor","hdmi_audio","quick_recall","hardware_limit"}:continue
                 if self.receiver is not receiver:break
                 try:
+                    if s.key in supplemental.KEYS:self.sound.records[s.key].attempts=0
                     value=await self.ask(s)
                     self.refresh_report["responded" if value is not None else "optional_missing"].append(s.key)
                     if value is None:self.refresh_report["errors"].append({"operation":s.key,"error":"No response","timestamp":time.time(),"retry":"on explicit refresh"})
@@ -491,17 +674,19 @@ class FabAdapter(Adapter):
             if not s:raise Invalid("Unknown control.")
             actual=next((x for x in self.caps() if x.id==c.id),None)
             if actual is None or not same(actual.value,c.value):raise Invalid("Capability changed. Refresh and review again.")
+            generation=self.sound.generation if s.key in supplemental.KEYS else None
             reported_before=await self.ask(s)
+            if generation is not None and generation!=self.sound.generation:raise Invalid("Receiver context changed; refresh again.")
             if not same(reported_before,actual.value,actual.step):raise Invalid("Receiver state changed or is unconfirmed. Refresh again.")
             actual=next((x for x in self.caps() if x.id==c.id),None)
-            if not actual or not same(actual.value,c.value):raise Invalid("Receiver context changed; refresh again.")
+            if not actual or not actual.writable or not same(actual.value,c.value):raise Invalid("Receiver context changed; refresh again.")
             command=protocol.encode(s,actual,value)
             if c.risk=="sensitive":self.snapshots[c.id]=c.value
             await r.async_send_telnet_commands(command)
             self.awaiting(c)
             await asyncio.sleep(.25)
             reported=await self.ask(s)
-            return "receiver reported requested value" if same(reported,value,c.step) else "unconfirmed — receiver did not report requested value"
+            return "receiver reported requested value" if (generation is None or generation==self.sound.generation) and same(reported,value,c.step) else "unconfirmed — receiver did not report requested value"
 
 class TopicAdapter(Adapter):
     def __init__(self,runtime,config):

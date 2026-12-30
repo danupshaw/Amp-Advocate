@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright,expect
 root=Path(__file__).resolve().parents[1]
 server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
-out=root/"docs/screenshots/v0.4.0";out.mkdir(parents=True,exist_ok=True)
+out=root/"docs/screenshots/v0.4.1";out.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as pw:
     browser=pw.webkit.launch()
     page=browser.new_page(viewport={"width":390,"height":844},device_scale_factor=1,is_mobile=True,has_touch=True)

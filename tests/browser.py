@@ -15,7 +15,7 @@ handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(roo
 server=http.server.ThreadingHTTPServer(("127.0.0.1",0),handler)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f"http://127.0.0.1:{server.server_port}/tests/demo.html"
-(root/"docs/screenshots/v0.4.0").mkdir(exist_ok=True,parents=True)
+(root/"docs/screenshots/v0.4.1").mkdir(exist_ok=True,parents=True)
 baseline=tempfile.TemporaryDirectory()
 try:
     archive=subprocess.check_output(["git","archive","v0.3.0","custom_components/amp_advocate","tests/demo.html"],cwd=root)
@@ -43,7 +43,7 @@ with sync_playwright() as pw:
             assert p.locator(".status-area").first.is_hidden()
         p.evaluate("window.failSnapshot=false;pushState()")
         expect(p.locator(".refresh-health")).not_to_be_visible(timeout=10000)
-        p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}.jpg"),type="jpeg",quality=84)
+        p.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}.jpg"),type="jpeg",quality=84)
         assert p.locator(".overview-card").count()==1
         assert p.locator(".amp-nav button[data-action=settings]").evaluate("e=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth)<30")
         # Repeated background pushes must retain the actual select node and focus.
@@ -74,7 +74,7 @@ with sync_playwright() as pw:
         p.evaluate("Object.assign(data.amplifiers[0].paired_player,{state:'off',source:null,title:'Old track',artist:'Old artist',volume:null,caps:['on']});pushState()")
         expect(card).to_have_class(__import__('re').compile("inactive-player"))
         assert "Old track" not in card.inner_text() and "TV Audio" not in card.inner_text() and "Volume unknown" not in card.inner_text()
-        card.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-inactive.jpg"),type="jpeg")
+        card.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-inactive.jpg"),type="jpeg")
         p.evaluate("Object.assign(data.amplifiers[0].paired_player,{state:'paused',title:'Example track',artist:'Example artist',volume:.42,caps:['play','pause','next','previous','volume','mute','seek','shuffle','repeat']});pushState()")
         expect(card).to_contain_text("Example track")
         if name=="desktop":
@@ -106,12 +106,12 @@ with sync_playwright() as pw:
             expect(p.locator(".player-dialog .media-art")).to_have_attribute("src",__import__('re').compile("cache=popup"))
             expect(p.locator(".secondary-player .media-art")).to_have_attribute("src",__import__('re').compile("cache=popup"))
             p.evaluate("data.amplifiers[0].paired_player.title='Example track';pushState()")
-        p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-popup.jpg"),type="jpeg",quality=84)
+        p.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-popup.jpg"),type="jpeg",quality=84)
         p.locator(".player-dialog").get_by_role("button",name="Close",exact=True).click()
         expect(p.locator(".player-dialog")).not_to_be_visible()
         expect(p.locator(".save-toast")).not_to_be_visible(timeout=6000)
-        p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-secondary.jpg"),type="jpeg",quality=84)
-        card.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-compact-detail.jpg"),type="jpeg",quality=84)
+        p.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-secondary.jpg"),type="jpeg",quality=84)
+        card.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-compact-detail.jpg"),type="jpeg",quality=84)
         p.locator('button[data-action="settings"]').first.click()
         secondary.select_option("")
         p.locator('button[data-action="save"]').click()
@@ -133,7 +133,7 @@ with sync_playwright() as pw:
         assert labels==["Info","Options","Up","Left","Enter","Right","Down","Back","Setup"] or labels==["Info","Option","Up","Left","Enter","Right","Down","Back","Setup"],labels
         assert not grid.locator("button[data-cap='remote:enter']").evaluate("e=>e.classList.contains('enter')||e.classList.contains('selected')")
         assert p.locator('.remote-grid + .info-button').count()==0
-        p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-remote.jpg"),type="jpeg")
+        p.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-remote.jpg"),type="jpeg")
         p.locator("select[data-action=page]").select_option("Overview")
         p.locator('button[data-action="menu"]').click()
         p.locator('button[data-action="menu-amp"][data-id="demo-mqtt"]').click()
@@ -157,7 +157,7 @@ with sync_playwright() as pw:
                 center=spinner.evaluate("""e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return {dx:Math.abs(a.x+a.width/2-b.x-b.width/2),dy:Math.abs(a.y+a.height/2-b.y-b.height/2),inside:a.left>=b.left&&a.right<=b.right&&a.top>=b.top&&a.bottom<=b.bottom}}""")
                 assert center["dx"]<1 and center["dy"]<1 and center["inside"],center
                 assert now["transform"]!=prior["transform"],(now,prior)
-                if idx in (0,2,4):p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-spinner-{idx}.jpg"),type="jpeg")
+                if idx in (0,2,4):p.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-spinner-{idx}.jpg"),type="jpeg")
                 prior=now
             print("rendered spinner uninterrupted for >20s",now)
             assert p.locator(".command-toast").first.is_hidden()
@@ -188,7 +188,7 @@ with sync_playwright() as pw:
         p.locator(".amp-name").filter(has_text="Demo Receiver").wait_for()
         p.locator('select[data-action="page"]').select_option("Equalization")
         p.locator(".eq-plot").wait_for()
-        p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-eq.jpg"),type="jpeg",quality=84)
+        p.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-eq.jpg"),type="jpeg",quality=84)
         p.locator('select[data-action="page"]').select_option("Overview")
         # Local slider input is only a preview. Exactly one command on commit.
         slider=p.locator('input[type="range"][data-cap="main:volume"]')
@@ -231,7 +231,7 @@ with sync_playwright() as pw:
         p.get_by_text("New control · readout",exact=True).wait_for()
         p.get_by_text("New control · readout",exact=True).click()
         p.locator('input[data-profile="1"][data-control="1"][data-key="state_topic"]').fill("audio/my_amplifier/status")
-        p.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-settings.jpg"),type="jpeg",quality=84)
+        p.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-settings.jpg"),type="jpeg",quality=84)
         field=p.locator('input[data-profile="1"][data-control="1"][data-key="state_topic"]')
         p.evaluate("pushState();pushState()")
         p.wait_for_timeout(650)
@@ -255,7 +255,7 @@ with sync_playwright() as pw:
         assert all(32<=v["height"]<=36 for v in new["buttons"]),new
         assert sum(v["width"] for v in new["buttons"])<new["width"]*.85 and abs(new["center"])<2,new
         assert new["height"]<old["height"] and new["bottom"]<=old["bottom"]+1,(old,new)
-        (root/f"docs/screenshots/v0.4.0/{name}-geometry.json").write_text(json.dumps({"before":old,"after":new},indent=2))
+        (root/f"docs/screenshots/v0.4.1/{name}-geometry.json").write_text(json.dumps({"before":old,"after":new},indent=2))
         previous.close()
         before=p.locator(".savebar").bounding_box()
         p.locator('button[data-action="save"]').click()
@@ -277,7 +277,7 @@ with sync_playwright() as pw:
         comparison=b.new_page(viewport={"width":w,"height":h},device_scale_factor=1)
         comparison.goto(url.replace("demo.html","reference.html")+"?theme="+theme)
         expect(comparison.locator(".player")).to_have_count(4)
-        comparison.screenshot(path=str(root/f"docs/screenshots/v0.4.0/{name}-crescendo-comparison.jpg"),type="jpeg",quality=84,full_page=True)
+        comparison.screenshot(path=str(root/f"docs/screenshots/v0.4.1/{name}-crescendo-comparison.jpg"),type="jpeg",quality=84,full_page=True)
         metrics=comparison.locator(".player").evaluate_all("""els=>els.map(e=>{const pct=e.querySelector('.pct'),art=e.querySelector('.art'),slider=e.querySelector('.volume input[type=range]');return {pct:getComputedStyle(pct).fontFamily,art:art.getBoundingClientRect().width,slider:slider.getBoundingClientRect().width,border:getComputedStyle(e).borderColor}})""")
         assert metrics[0]["pct"]==metrics[2]["pct"] and metrics[1]["pct"]==metrics[3]["pct"],metrics
         assert abs(metrics[1]["art"]-metrics[3]["art"])<=12,metrics

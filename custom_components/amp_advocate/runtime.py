@@ -57,8 +57,12 @@ class Runtime:
         except Exception:self.fab_version=None
     @callback
     def changed(self,event):
-        # No receiver queries; the UI can fetch snapshot after relevant registry state updates.
+        # Reconcile confirmed context immediately; the adapter schedules bounded reads separately.
         eid=event.data.get("entity_id","")
+        for a in self.adapters.values():
+            if eid in getattr(a,"context_entities",()):
+                try:a.observe_sound()
+                except Exception:pass  # supervised worker retries; no I/O on bus callback
         if any(e.entity_id==eid for a in self.adapters.values() for e in [*a.targets.values(),*getattr(a,"feedback",{}).values()]) or (eid.startswith("media_player.") and any((e:=self.player_entity(c.get("paired_player"))) is not None and e.entity_id==eid for c in self.config["amplifiers"] if c.get("paired_player"))): self.emit()
     def emit(self):
         if self.emit_handle is None:
@@ -391,19 +395,21 @@ class Runtime:
             integrated=component("integrated_player",lambda:self.integrated(a,caps),None)
             paired=component("paired_player",lambda:self.paired(a.config),None)
             pages=component("pages",lambda:[p for p in PAGES if p in set(available_pages(caps))|set(getattr(a,"discovery_pages",lambda:set())())],["Overview","Amplifier settings"])
-            candidates=component("candidates",lambda:[{"label":s.label,"page":s.page,"status":"unknown / not exposed" if not any(c.id==s.key for c in caps) else "reported"} for s in SPECS] if a.config["adapter"]=="denon" else [],[])
-            self.snapshot_cache[aid]={"caps":caps,"device":d,"integrated_player":integrated,"paired_player":paired,"pages":pages,"candidates":candidates}
+            sound=component("supplemental_diagnostics",lambda:getattr(a,"sound_diagnostics",[]),[])
+            sound_status={x["key"]:x["hardware_capability"]+" / "+x["applicability"]+" / "+x["availability"] for x in sound}
+            candidates=component("candidates",lambda:[{"label":s.label,"page":s.page,"status":sound_status.get(s.key,"unknown / not exposed" if not any(c.id==s.key for c in caps) else "reported")} for s in SPECS] if a.config["adapter"]=="denon" else [],[])
+            self.snapshot_cache[aid]={"caps":caps,"device":d,"integrated_player":integrated,"paired_player":paired,"pages":pages,"candidates":candidates,"supplemental_diagnostics":sound}
             public=component("capabilities",lambda:[c.public() for c in caps],[])
             if "caps" in faults or "capabilities" in faults:
                 public=copy.deepcopy(public)
-                for c in public:c["status"]="unavailable";c["writable"]=False
+                for c in public:c["status"]="unavailable";c["writable"]=False;c["availability"]="communication failure";c["value"]=None if c.get("hardware_capability") else c["value"]
             def player(p,name):
                 if p and name in faults:return {**p,"state":"unavailable","available":False,"caps":[],"artwork":None,"artwork_sources":[]}
                 return p
             amps.append({"id":aid,"name":a.config["name"],"icon":a.config.get("icon","amplifier"),"adapter":a.config["adapter"],"manufacturer":d.manufacturer if d else "","model":d.model if d else "",
                           "media_appearance":a.config.get("media_appearance","classic"),"firmware":d.sw_version if d else None,"available":any(c.get("status")=="available" for c in public),"pages":pages,"hidden":a.config["hidden"],"default_page":a.config["default_page"],"advanced":a.config["advanced"],
                           "capabilities":public,"integrated_player":player(integrated,"integrated_player"),"operations":self.operations.get(aid,{}),"eq_channels":getattr(a,"eq_choices",{}),"eq_channel":getattr(a,"eq_channel",None),"restore_values":getattr(a,"snapshots",{}),"refresh_seconds":a.latency,"paired_player":player(paired,"paired_player"),"last_refresh":getattr(a,"last_refresh",0),"refresh_report":getattr(a,"refresh_report",{}),"busy":a.lock.locked(),
-                          "candidates":candidates,"snapshot_health":{"degraded":any(x["count"]>=3 for x in faults.values()),"issues":list(faults.values())}})
+                          "candidates":candidates,"supplemental_diagnostics":sound,"snapshot_health":{"degraded":any(x["count"]>=3 for x in faults.values()),"issues":list(faults.values())}})
             if "capabilities" not in faults:self.snapshot_cache[aid]["capabilities"]=public
         return {"version":self.runtime_version,"amplifiers":amps,"theme":self.config["theme"],"default":self.config["default"],"navigation":self.config["navigation"],"fab_version":self.fab_version}
     def prepare(self,aid,key,value,user):
@@ -467,7 +473,7 @@ class Runtime:
     def diagnostic(self,aid):
         a=self.adapter(aid);caps=a.caps()
         # Explicit allowlist: no names, serials, IDs, topic strings, URLs or arbitrary reported values.
-        return {"version":self.runtime_version,"adapter":a.config["adapter"],"upstream_version":self.fab_version if a.config["adapter"]=="denon" else None,"capabilities":[{"type":c.kind,"page":c.pages,"status":c.status,"writable":c.writable,"transport":c.transport,"evidence":c.evidence,"verification":c.verification,"risk":c.risk} for c in caps]}
+        return {"version":self.runtime_version,"adapter":a.config["adapter"],"upstream_version":self.fab_version if a.config["adapter"]=="denon" else None,"supplemental_diagnostics":getattr(a,"sound_diagnostics",[]),"capabilities":[{"type":c.kind,"page":c.pages,"status":c.status,"writable":c.writable,"transport":c.transport,"evidence":c.evidence,"verification":c.verification,"risk":c.risk} for c in caps]}
     def portable(self):
         # Export preferences and abstract profile schemas; connection bindings must be re-entered locally.
         rows=[]

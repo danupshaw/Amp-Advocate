@@ -1,4 +1,4 @@
-# Capability matrix — v0.2.0
+# Capability matrix — v0.4.1
 
 **Evidence levels:** E = existing registered HA entity/service; S = reviewed upstream source; D = documented candidate; A = advertised by a receiver or captured fixture; R = live receiver report required at runtime; H = physical setter/readback validation. Offline tests are not H. A missing response is unknown, not proof of non-support.
 
@@ -9,8 +9,8 @@
 | Sound category and mode | E | E | Existing selects/media player; actual advertised choices |
 | Quick/Smart Select | E/R | conditional | MSQUICK 1–4 recall only, advertised four presets and fresh reported state; confirmation; disabled below application limit 100%; stored volume not inspectable |
 | Audio input/format, active speakers, video info | E | no | Existing diagnostic sensors and sample rate/channel format read queries where exposed; no inferred upmix attribution |
-| Auro-Matic Preset / Auro-3D Mode | R | conditional | PSAUROPR / PSAUROMODE, separate options, Auro context |
-| Auro-Matic Strength | R | conditional | PSAUROST 00–15; only exact 0–15/step 1 advertisement and fresh applicable receiver response; live write not verified |
+| Auro-Matic Preset / Auro-3D Mode | R | conditional | PSAUROPR / PSAUROMODE, separate options, confirmed Auro-Matic upmix/native AURO contexts |
+| Auro-Matic Strength | R | conditional | PSAUROST 00–15; only exact 0–15/step 1 advertisement and fresh applicable receiver response; live read and write not verified |
 | Center Spread / Neural:X / Speaker Virtualizer | R | conditional | PSCES / PSNEURAL / PSSPV; mode-gated |
 | Cinema EQ / Loudness Management | R | conditional | PSCINEMA EQ. / PSLOM; advertisement + fresh state |
 | Dialogue Control / LFE / Bass Sync | R | conditional / LFE read only | PSDIC / PSLFE / PSBSC; numeric bounds require positive advertisement |
@@ -54,3 +54,8 @@ Conditional supplemental setters require the reviewed upstream runtime, healthy 
 Setup API accesses only fixed allowlisted paths on the enrolled receiver’s private IP using the shared HA HTTP client; no redirects, no background polling, no unrestricted proxy. Local HTTP 11080 matches the existing integration; use a trusted LAN. Additional controls require a separate advanced-control opt-in, fresh response and backend validation.
 
 See [v0.2.0 evidence](v0.2.0-verification.md) for exact current verification levels and limits, including hardware volume-limit reads.
+
+
+## Contextual supplemental sound (v0.4.1)
+
+Support evidence (Deviceinfo, parsed replies, exact X3900H manual), applicability (confirmed mode, power, source, audio format and where relevant channel information) and availability (retrieving, verified, temporarily unavailable, stale, unverified, communication failure) are separate. Missing fields do not remove evidence. Unsupported candidates are not functional controls. Only a current contextual reply plus matching advertised options/bounds permits writes. Historical reports are diagnostic only. See [verification](v0.4.1-verification.md) and [troubleshooting](troubleshooting.md).

@@ -11,3 +11,8 @@
 
 ### Artwork or delayed updates (v0.4.0)
 The local Home Assistant artwork proxy is preferred; validated public HTTPS is a client fallback. Missing or expired artwork shows a placeholder, independently from controls. Do not disable certificate checking. A repeated snapshot problem shows a delayed-updates indicator; open Advanced Diagnostics for the affected operation and retry status. Optional receiver queries do not imply a failed amplifier connection.
+
+
+## Sound parameters do not have values
+
+Enter an appropriate listening mode normally; automatic read-only queries use the enrolled receiver’s existing TheFab21 connection. Supported applicable controls remain present while retrieving or unavailable, with no guessed values. Open Amplifier settings → Advanced Diagnostics → Supplemental sound retrieval to inspect capability evidence, applicability, last verified value, query timing, bounded retries and visibility. An explicit refresh is optional after the retry budget is exhausted. Unknown or incompatible bridge versions retain existing HA controls. Native AURO decoding mode requires a native AURO signal; PCM upmixing uses the Auro-Matic controls. Missing payloads are not proof of unsupported hardware.

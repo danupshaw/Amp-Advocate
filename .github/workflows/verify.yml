@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -30,6 +32,7 @@ jobs:
       - run: pip install playwright
       - run: playwright install --with-deps chromium
       - run: python tests/browser.py
+      - run: python tests/browser_sound.py chromium
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -46,11 +49,12 @@ jobs:
       - run: pip install playwright
       - run: playwright install --with-deps webkit
       - run: python tests/browser_webkit.py
+      - run: python tests/browser_sound.py webkit
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: webkit-rendered-evidence
-          path: docs/screenshots/v0.4.0/
+          path: docs/screenshots/v0.4.1/
           if-no-files-found: warn
   ha-lifecycle:
     runs-on: ubuntu-latest
@@ -76,15 +80,15 @@ jobs:
             pip install "homeassistant==${{ matrix.ha }}"
           fi
       - run: PYTHONPATH=. python tests/ha_smoke.py
-  owner-release-v040:
+  owner-release-v041:
     # One-time owner-authorized release, not a standing publish-on-push policy.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danupshaw/Amp-Advocate' && github.event.head_commit.message == 'Release v0.4.0 for owner testing'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danupshaw/Amp-Advocate' && github.event.head_commit.message == 'Release v0.4.1 for owner testing'
     needs: [offline, browser, webkit, ha-lifecycle]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: amp-advocate-owner-release-v0.4.0
+      group: amp-advocate-owner-release-v0.4.1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -99,29 +103,29 @@ jobs:
           from pathlib import Path
           manifest = json.loads(Path("custom_components/amp_advocate/manifest.json").read_text())
           hacs = json.loads(Path("hacs.json").read_text())
-          assert manifest["version"] == "0.4.0" and manifest["domain"] == "amp_advocate"
+          assert manifest["version"] == "0.4.1" and manifest["domain"] == "amp_advocate"
           assert hacs["name"] == manifest["name"] == "Amp Advocate"
-          assert Path("docs/release-notes-v0.4.0.md").read_text().strip() in Path("README.md").read_text()
+          assert Path("docs/release-notes-v0.4.1.md").read_text().strip() in Path("README.md").read_text()
           PY
-          git archive --format=zip --output="$RUNNER_TEMP/Amp-Advocate-v0.4.0.zip" "$GITHUB_SHA" custom_components/amp_advocate
+          git archive --format=zip --output="$RUNNER_TEMP/Amp-Advocate-v0.4.1.zip" "$GITHUB_SHA" custom_components/amp_advocate
           cd "$RUNNER_TEMP"
-          unzip -t Amp-Advocate-v0.4.0.zip
-          sha256sum Amp-Advocate-v0.4.0.zip > SHA256SUMS
+          unzip -t Amp-Advocate-v0.4.1.zip
+          sha256sum Amp-Advocate-v0.4.1.zip > SHA256SUMS
       - name: Publish regular numbered release of tested commit
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view v0.4.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v0.4.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Release already exists; refusing to overwrite it.' >&2
             exit 1
           fi
-          gh release create v0.4.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Amp Advocate v0.4.0' --notes-file docs/release-notes-v0.4.0.md --latest "$RUNNER_TEMP/Amp-Advocate-v0.4.0.zip" "$RUNNER_TEMP/SHA256SUMS"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.4.0" --jq '.object.sha')" = "$GITHUB_SHA"
-          gh release view v0.4.0 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url,assets --jq 'select(.tagName == "v0.4.0" and .isDraft == false and .isPrerelease == false and (.assets | length) == 2)'
+          gh release create v0.4.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Amp Advocate v0.4.1' --notes-file docs/release-notes-v0.4.1.md --latest "$RUNNER_TEMP/Amp-Advocate-v0.4.1.zip" "$RUNNER_TEMP/SHA256SUMS"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.4.1" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh release view v0.4.1 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url,assets --jq 'select(.tagName == "v0.4.1" and .isDraft == false and .isPrerelease == false and (.assets | length) == 2)'
           mkdir -p "$RUNNER_TEMP/release-check"
-          gh release download v0.4.0 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-check"
-          cmp "$RUNNER_TEMP/Amp-Advocate-v0.4.0.zip" "$RUNNER_TEMP/release-check/Amp-Advocate-v0.4.0.zip"
+          gh release download v0.4.1 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-check"
+          cmp "$RUNNER_TEMP/Amp-Advocate-v0.4.1.zip" "$RUNNER_TEMP/release-check/Amp-Advocate-v0.4.1.zip"
           cd "$RUNNER_TEMP/release-check"
           sha256sum -c SHA256SUMS

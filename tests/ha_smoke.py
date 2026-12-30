@@ -28,7 +28,7 @@ async def main():
         assert hass.http.async_register_static_paths.await_count==1
         runtime=hass.data["amp_advocate"]["runtime"]
         assert runtime.snapshot()["amplifiers"]==[]
-        assert runtime.runtime_version=="0.4.0"
+        assert runtime.runtime_version=="0.4.1"
         # Actual HA registered WS handlers; exercise authorization guard
         assert "amp_advocate/request" in hass.data["websocket_api"]
         assert "amp_advocate/subscribe" in hass.data["websocket_api"]
@@ -40,7 +40,7 @@ async def main():
         cfg=runtime.config.copy();cfg["theme"]="dark"
         ref={"domain":"media_player","platform":"mqtt","unique_id":"fixture_existing_player"}
         row={"id":"fixture","adapter":"mqtt","name":"Fixture amplifier","hidden":False,"default_page":"Overview","volume_limit":65,"advanced":False,"icon":"amplifier","paired_player":ref,"profile":{"namespace":"fixture/amp","controls":[{"id":"status","label":"Status","page":"Overview","kind":"readout","state_topic":"fixture/amp/status"}],"stale_after":60}}
-        # Seed the v0.2.0 storage format, including a player currently unavailable.
+        # Seed the v0.4.0-compatible storage format, including a player currently unavailable.
         runtime.config["amplifiers"]=[row]
         cfg["amplifiers"]=[{**row,"media_appearance":"gradient"}]
         await runtime.save(cfg)

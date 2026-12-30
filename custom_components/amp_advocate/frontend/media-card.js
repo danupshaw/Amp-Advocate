@@ -86,7 +86,7 @@ export function modelFor(a,target){
  const source=main.find(c=>(c.semantic||c.id.split(":").pop())==="source");
  return {...(p||{}),target,amp:a.id,id:a.id+":"+target,integrated:!!p&&target==="primary",name:target==="primary"?a.name:p?.name||"Media player",icon:target==="primary"?a.icon||"speaker":p?.icon||"speaker",
   model:target==="primary"?[a.manufacturer,a.model].filter(Boolean).filter((x,i,arr)=>i!==0||!arr[1]?.toLowerCase().startsWith(x.toLowerCase())).join(" "):"",
-  state:target==="primary"?(p?.state||(!a.available?"unavailable":power?.value===true?"on":power?.value===false?"standby":"unknown")):p?.state||"unavailable",
+  state:target==="primary"?(p?.state||(!a.available?"unavailable":power?.status!=="available"?"unknown":power?.value===true?"on":power?.value===false?"standby":"unknown")):p?.state||"unavailable",
   source:target==="primary"?(source?.value??p?.source):p?.source,ampCaps:target==="primary"?main:undefined,
   caps:p?.caps||[],volume:target==="primary"?(typeof main.find(c=>roleKey(c)==="volume")?.value==="number"?main.find(c=>roleKey(c)==="volume").value/100:null):p?.volume};
 }

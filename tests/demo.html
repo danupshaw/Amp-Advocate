@@ -18,7 +18,7 @@ amp.integrated_player=media("primary","Demo Receiver",{state:"playing",volume:.4
 const players=[{id:"player",ref:ref("player"),name:"Demo player",identity:"physical-1",device_id:"fixture-player",integration:"WiiM",entity:"media_player.example",available:true},{id:"alternate",ref:ref("alternate"),name:"Demo player",identity:"physical-1",device_id:"fixture-alt",integration:"Music Assistant",entity:"media_player.example_alt",available:true},{id:"group",ref:ref("group"),name:"Demo group",identity:"group-1",device_id:"fixture-group",integration:"Alexa Media Player",entity:"media_player.example_group",group:true,available:true},{id:"primary",ref:ref("primary"),name:"Demo Receiver",identity:"primary",device_id:"fixture",integration:"Denon",available:true}];
 const initial={schema:1,revision:0,theme:"auto",default:"demo-avr",navigation,amplifiers:[{id:"demo-avr",name:amp.name,adapter:"denon",device_id:"fixture",entry_id:"fixture",volume_limit:65,hidden:false,default_page:"Overview",icon:"amplifier"}]};
 let cfg=JSON.parse(sessionStorage.getItem("fixture-cfg")||"null")||initial;
-window.calls=[];const data={version:"0.4.0",theme:cfg.theme,default:"demo-avr",navigation,fab_version:"1.12.0",amplifiers:[amp,tube]};window.data=data;
+window.calls=[];const data={version:"0.4.1",theme:cfg.theme,default:"demo-avr",navigation,fab_version:"1.12.0",amplifiers:[amp,tube]};window.data=data;
 function sync(){for(const a of data.amplifiers){const c=cfg.amplifiers.find(x=>x.id===a.id);a.paired_player=c?.paired_player?media(c.paired_player.unique_id,players.find(x=>x.id===c.paired_player.unique_id)?.name||"Unknown"):null;a.media_appearance=c?.media_appearance||"classic";}}sync();
 const panel=document.querySelector("amp-advocate-panel");
 panel.hass={themes:{darkMode:new URLSearchParams(location.search).get("theme")==="dark"},connection:{subscribeMessage:async(cb)=>{window.pushState=cb;return ()=>{}}},callWS:async m=>{calls.push(m);switch(m.op){
@@ -29,5 +29,5 @@ case"prepare":return {token:"mock",old:data.amplifiers.find(a=>a.id===m.payload.
 case"command":{const a=data.amplifiers.find(x=>x.id===m.payload.amp);const c=a.capabilities.find(c=>c.id===m.payload.capability);if(window.deferCommand){const result=await new Promise(resolve=>window.completeCommand=resolve);if(result==="reject")throw Error("Simulated command failure");if(result==="timeout")return {verification:"unconfirmed — timeout"};}c.value=m.payload.value;return{verification:"matching reported state (mock)"}}
 case"refresh":if(m.payload.channel!==undefined)amp.eq_channel=m.payload.channel;return structuredClone(data);
 case"save":if(window.failSave)throw Error("Simulated persistence failure");cfg=structuredClone(m.payload);sessionStorage.setItem("fixture-cfg",JSON.stringify(cfg));data.theme=cfg.theme;sync();return cfg;
-case"diagnostics":return {version:"0.4.0",adapter:"fixture"};default:return {schema:1}}}};
+case"diagnostics":return {version:"0.4.1",adapter:"fixture"};default:return {schema:1}}}};
 </script></body></html>

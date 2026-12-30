@@ -6,6 +6,18 @@
 
 Amp Advocate is a local Home Assistant custom integration for managing individual amplifiers and AV receivers through one capability-aware application. It is not a media player replacement or a whole-home music controller.
 
+## v0.4.1 — Supplemental sound reliability
+
+- Existing profiles and media player associations are preserved; no new setup is required. Upgrade through the existing custom Marketplace repository, then restart Home Assistant when convenient.
+- Confirmed On uses green; Off and Standby retain faded orange. Playback and pending styles remain unchanged.
+- Context-dependent Sound controls retain supported capability evidence during retrieval and temporary failures. Confirmed mode, source, audio format and connection changes schedule bounded read-only queries on the existing TheFab21 receiver connection.
+- Auro-Matic Preset and Strength are distinct from native AURO-3D Mode. Controls remain disabled until current values and writable options or bounds are verified. Advanced Diagnostics explains support, applicability, current availability and query outcomes.
+- All artwork, amplifier and secondary-player controls, speaker pages, and configuration behavior from v0.4.0 are retained.
+
+Regular numbered owner-testing release via the custom repository link. No public catalog submission. Live receiver responses and setters remain unverified; inspect Advanced Diagnostics in an appropriate listening context before testing hardware commands.
+
+See [v0.4.1 verification and device test plan](docs/v0.4.1-verification.md).
+
 ## v0.4.0 — Media artwork, interaction reliability and compact controls
 
 - Independent secondary-player presentation: off and unavailable players no longer borrow amplifier source information, display stale tracks or advertise unknown volume.
@@ -36,7 +48,7 @@ Requires Home Assistant 2025.12 or newer. Administrator access is required.
 
 1. Open **Settings → Marketplace → Add from link** (or HACS → Custom repositories).
 2. Add `https://github.com/danupshaw/Amp-Advocate` with type **Integration**.
-3. Open Amp Advocate and download the regular release **v0.4.0**.
+3. Open Amp Advocate and download the regular release **v0.4.1**.
 4. Restart Home Assistant, then add Amp Advocate under **Settings → Devices & services → Add integration**.
 5. Open its sidebar panel and use **Settings → Amplifier Manager** to explicitly enroll a compatible device. No amplifier is energized during startup or discovery.
 
@@ -48,7 +60,7 @@ Use the tagged release, not a branch or commit, for normal Marketplace updates. 
 
 ## Upgrade from v0.3.0
 
-Install the regular v0.4.0 release from the existing custom Marketplace repository, then restart Home Assistant. Existing profiles, device associations, secondary players and explicitly configured volume limits remain unchanged. No migration or hardware commands are required.
+Install the regular v0.4.1 release from the existing custom Marketplace repository, then restart Home Assistant. Existing profiles, device associations, secondary players and explicitly configured volume limits remain unchanged. No migration or hardware commands are required.
 
 ## Upgrade from v0.2.0
 

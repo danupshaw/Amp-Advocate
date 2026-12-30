@@ -25,3 +25,10 @@ v0.2.0 is a regular owner-testing release, not a public Marketplace listing. The
 - Verify the rendered pending indicator and safe-area spacing on a physical iOS Home Assistant companion app.
 - Verify actual device artwork proxy delivery and approved individual hardware commands.
 - Port the shared artwork hierarchy and compact artwork grid refinement into Crescendo through its separate release workflow; preserve secure historical artwork caching there.
+
+
+## v0.4.1 follow-up
+
+- Obtain actual receiver readbacks in existing PCM AURO listening and native AURO contexts; verify the three AURO mappings with approved reversible writes before claiming hardware validation.
+- Confirm supplementary Dolby/DTS/IMAX parameter applicability on additional models and exact firmware versions.
+- Verify Marketplace installed version and physical iOS rendering independently of automated browser/lifecycle checks.

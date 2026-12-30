@@ -1,6 +1,6 @@
 // The spinner is a stable, dedicated DOM node, excluded from state reconciliation.
 export function pendingIndicator(el,pending,label="Waiting for confirmation"){
- const button=el.tagName==="BUTTON";
+ const button=el.tagName==="BUTTON"||el.hasAttribute("data-supplemental-spinner");
  let spinner=button?el.querySelector(":scope > .pending-spinner"):null;
  if(pending){
   if(!el.hasAttribute("aria-busy"))el.setAttribute("aria-busy","true");

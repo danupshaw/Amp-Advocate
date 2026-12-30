@@ -33,6 +33,9 @@ class Capability:
     group: str = ""
     semantic: str = ""
     detail: str = ""
+    hardware_capability: str = ""
+    applicability: str = ""
+    availability: str = ""
     def public(self):
         return asdict(self)
     def validate(self, value):
