@@ -123,6 +123,11 @@ class SupplementalTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(protocol.decode(protocol.BY_KEY["auro_mode"],"PSAUROMODE M"))
             self.assertNotIn("auro_mode",h.visible())
             with self.assertRaises(Invalid):c.validate(16)
+    def test_captured_x3900_advertisement(self):
+        data=protocol.parse_advertisement((Path(__file__).parent/"fixtures/auro-x3900.xml").read_text())
+        self.assertEqual(data["AuroMatic3DStrength"]["bounds"],[0,15,1])
+        self.assertEqual(data["AuroMatic3DPreset"]["options"],["Small","Medium","Large","Movie","Speech"])
+        self.assertEqual(data["Auro3DMode"]["options"],["Channel Expansion","Direct"])
     def test_no_advertisement_no_write(self):
         h=Harness()
         with h.clock():

@@ -1,0 +1,118 @@
+{
+  "engine": "webkit",
+  "duration": 67.09700799000001,
+  "status_colors": {
+    "on": "rgb(34, 100, 78)",
+    "off": "rgb(227, 177, 141)"
+  },
+  "animation": [
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 4858,
+      "transform": "matrix(0.898028, 0.439939, -0.439939, 0.898028, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "bounds": {
+        "x": 94,
+        "y": 665.125,
+        "width": 1092,
+        "height": 100,
+        "top": 665.125,
+        "right": 1186,
+        "bottom": 765.125,
+        "left": 94
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 8002,
+      "transform": "matrix(0.999877, 0.015707, -0.015707, 0.999877, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "bounds": {
+        "x": 94,
+        "y": 665.125,
+        "width": 1092,
+        "height": 100,
+        "top": 665.125,
+        "right": 1186,
+        "bottom": 765.125,
+        "left": 94
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 11146,
+      "transform": "matrix(0.911403, -0.411514, 0.411514, 0.911403, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "bounds": {
+        "x": 94,
+        "y": 665.125,
+        "width": 1092,
+        "height": 100,
+        "top": 665.125,
+        "right": 1186,
+        "bottom": 765.125,
+        "left": 94
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 14289,
+      "transform": "matrix(0.643456, -0.765483, 0.765483, 0.643456, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "bounds": {
+        "x": 94,
+        "y": 665.125,
+        "width": 1092,
+        "height": 100,
+        "top": 665.125,
+        "right": 1186,
+        "bottom": 765.125,
+        "left": 94
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 17428,
+      "transform": "matrix(0.218143, -0.975917, 0.975917, 0.218143, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "bounds": {
+        "x": 94,
+        "y": 665.125,
+        "width": 1092,
+        "height": 100,
+        "top": 665.125,
+        "right": 1186,
+        "bottom": 765.125,
+        "left": 94
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 20567,
+      "transform": "matrix(-0.256289, -0.9666, 0.9666, -0.256289, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "bounds": {
+        "x": 94,
+        "y": 665.125,
+        "width": 1092,
+        "height": 100,
+        "top": 665.125,
+        "right": 1186,
+        "bottom": 765.125,
+        "left": 94
+      }
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "engine": "chromium",
+  "duration": 66.818488452,
+  "status_colors": {
+    "on": "rgb(163, 223, 189)",
+    "off": "rgb(129, 87, 63)"
+  },
+  "animation": [
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 3199.8069999999952,
+      "transform": "matrix(0.999999, -0.00151582, 0.00151582, 0.999999, 0, 0)",
+      "dx": 9.5367431640625e-07,
+      "dy": 0,
+      "bounds": {
+        "x": 22,
+        "y": 639.21875,
+        "width": 346,
+        "height": 100,
+        "top": 639.21875,
+        "right": 368,
+        "bottom": 739.21875,
+        "left": 22
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 6333.140999999995,
+      "transform": "matrix(0.865269, -0.501308, 0.501308, 0.865269, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "bounds": {
+        "x": 22,
+        "y": 639.21875,
+        "width": 346,
+        "height": 100,
+        "top": 639.21875,
+        "right": 368,
+        "bottom": 739.21875,
+        "left": 22
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 9482.954999999994,
+      "transform": "matrix(0.606401, -0.795159, 0.795159, 0.606401, 0, 0)",
+      "dx": 9.5367431640625e-07,
+      "dy": 0,
+      "bounds": {
+        "x": 22,
+        "y": 639.21875,
+        "width": 346,
+        "height": 100,
+        "top": 639.21875,
+        "right": 368,
+        "bottom": 739.21875,
+        "left": 22
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 12616.140999999996,
+      "transform": "matrix(0.126432, -0.991975, 0.991975, 0.126432, 0, 0)",
+      "dx": 0,
+      "dy": 0,
+      "bounds": {
+        "x": 22,
+        "y": 639.21875,
+        "width": 346,
+        "height": 100,
+        "top": 639.21875,
+        "right": 368,
+        "bottom": 739.21875,
+        "left": 22
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 15749.354999999994,
+      "transform": "matrix(-0.387359, -0.921929, 0.921929, -0.387359, 0, 0)",
+      "dx": 9.5367431640625e-07,
+      "dy": 0,
+      "bounds": {
+        "x": 22,
+        "y": 639.21875,
+        "width": 346,
+        "height": 100,
+        "top": 639.21875,
+        "right": 368,
+        "bottom": 739.21875,
+        "left": 22
+      }
+    },
+    {
+      "identity": true,
+      "spinner": true,
+      "time": 19199.260999999995,
+      "transform": "matrix(0.999983, -0.00580406, 0.00580406, 0.999983, 0, 0)",
+      "dx": 9.5367431640625e-07,
+      "dy": 0,
+      "bounds": {
+        "x": 22,
+        "y": 639.21875,
+        "width": 346,
+        "height": 100,
+        "top": 639.21875,
+        "right": 368,
+        "bottom": 739.21875,
+        "left": 22
+      }
+    }
+  ]
+}

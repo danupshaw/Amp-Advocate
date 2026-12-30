@@ -16,7 +16,7 @@ Amp Advocate is a local Home Assistant custom integration for managing individua
 
 Regular numbered owner-testing release via the custom repository link. No public catalog submission. Live receiver responses and setters remain unverified; inspect Advanced Diagnostics in an appropriate listening context before testing hardware commands.
 
-See [v0.4.1 verification and device test plan](docs/v0.4.1-verification.md).
+See [v0.4.1 verification and device test plan](docs/v0.4.1-verification.md). Rendered mock evidence: [retrieving on mobile](docs/screenshots/v0.4.1/chromium-mobile-sound-retrieving.jpg), [temporarily unavailable on desktop](docs/screenshots/v0.4.1/webkit-desktop-sound-unavailable.jpg), [verified controls on mobile](docs/screenshots/v0.4.1/webkit-mobile-sound-verified.jpg).
 
 ## v0.4.0 — Media artwork, interaction reliability and compact controls
 

@@ -193,6 +193,7 @@ class SupplementalSound:
         c.status = "available" if value is not None and connected and availability == "verified" else availability
         if c.status == "verified": c.status = "unverified"
         c.evidence = support or "Research candidate"
+        c.verification = "current contextual receiver report" if availability == "verified" and value is not None else "current value not verified"
         c.detail = why if applies is not True else r.reason
         c.hardware_capability = "supported" if support else "unknown"
         c.applicability = "applicable" if applies is True else "not applicable" if applies is False else "unknown"

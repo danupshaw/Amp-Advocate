@@ -170,7 +170,9 @@ class FabAdapter(Adapter):
         self.receiver=self.coordinator=None
     async def start(self):
         self.sound_running=True
-        self.observe_sound()
+        try:self.observe_sound()
+        except Exception as exc:
+            for key in supplemental.KEYS:self.sound.note(key,"initial observation failure",type(exc).__name__)
         self.sound_task=asyncio.create_task(self.auto_sound(),name="amp_advocate_supplemental")
     async def stop(self):
         self.sound_running=False
@@ -241,7 +243,21 @@ class FabAdapter(Adapter):
                 # Record bounded, sanitized worker failures; no global banner.
                 for key in supplemental.KEYS:self.sound.note(key,"worker failure",type(exc).__name__)
                 self.sound_wake.clear()
-            try:await asyncio.wait_for(self.sound_wake.wait(),1 if self.sound.context and time.monotonic()<self.sound.settle_at else 3)
+            # Timed health check handles missed events, reconnects and freshness.
+            # Wake promptly for due retries without continually rescanning registries.
+            now=time.monotonic()
+            delay=10
+            ctx=self.sound.context
+            if ctx and ctx.connected:
+                if now<self.sound.settle_at:delay=min(delay,max(.15,self.sound.settle_at-now))
+                else:
+                    due=[max(r.due,self.sound_guard.get(k,0)) for k,r in self.sound.records.items()
+                         if self.sound.evidence(protocol.BY_KEY[k],self.advertised,self.sound_model)
+                         and not self.sound_duplicate(protocol.BY_KEY[k])
+                         and supplemental.applicability(protocol.BY_KEY[k],ctx,self.sound_model)[0] is True]
+                    if not self.advertised and self.advertisement_attempts<2:due.append(self.advertisement_due)
+                    if due:delay=min(delay,max(1,min(due)-now))
+            try:await asyncio.wait_for(self.sound_wake.wait(),delay)
             except TimeoutError:pass
     async def auto_sound_step(self):
         ctx=self.sound.context
@@ -260,7 +276,7 @@ class FabAdapter(Adapter):
                 except Exception:pass
             self.runtime.emit()
         for s in supplemental.SOUND:
-            self.observe_sound()
+            # ask_sound rechecks context immediately before and after each real query.
             if self.receiver is not receiver or self.sound.generation!=generation or not self.sound.context.connected or self.lock.locked():break
             if self.sound_duplicate(s) or not self.sound.evidence(s,self.advertised,self.sound_model) or supplemental.applicability(s,self.sound.context,self.sound_model)[0] is not True or not self.sound.due(s,time.monotonic()) or time.monotonic()<self.sound_guard.get(s.key,0):continue
             if coord.command_lock.locked():break
@@ -317,7 +333,7 @@ class FabAdapter(Adapter):
         if not entry:return [],None,""
         base=entry.unique_id or entry.entry_id
         rows=self.entities()
-        have_mode=any(e.translation_key=="sound_mode" for e in rows)
+        have_mode=any(e.config_entry_id==entry.entry_id and e.translation_key=="sound_mode" and not e.unique_id.startswith((base+"_zone2",base+"_zone3")) for e in rows)
         for e in rows:
             if e.config_entry_id!=entry.entry_id:continue
             state=self.hass.states.get(e.entity_id)
@@ -338,11 +354,11 @@ class FabAdapter(Adapter):
             if key in OVERVIEW and page!="Overview":pages=["Overview",page]
             else:pages=[page]
             if key in ("input_signal","active_speakers"):pages=list(dict.fromkeys(pages+["Speakers","Overview"]))
-            if key=="sound_mode" and state and state.state not in UNKNOWN:selected_mode=state.state
             if key in ("sound_category","sleep_timer"):pages=list(dict.fromkeys(pages+["Remote"]))
             # Per-channel controls associated with exact upstream unique IDs, never infer enabled speakers.
             zone="Zone2" if e.unique_id.startswith(base+"_zone2") else "Zone3" if e.unique_id.startswith(base+"_zone3") else "Main"
             if zone!="Main":pages=["Zones"]
+            elif key=="sound_mode" and state and state.state not in UNKNOWN:selected_mode=state.state
             c=build_entity(e,state,label,pages,zone=zone,key=key,risk="sensitive" if key in SENSITIVE else "routine",consequence=SENSITIVE.get(key,""),max_volume=self.config["volume_limit"])
             c.semantic=key
             if e.domain=="number" and e.unique_id.endswith("_volume"):c.group="Source-dependent channel trims"

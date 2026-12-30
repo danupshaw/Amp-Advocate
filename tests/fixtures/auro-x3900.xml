@@ -1,0 +1,54 @@
+<!-- Excerpt of LaserGuruGuy AVC-X3900H Deviceinfo fixture; see LICENSE-LaserGuruGuy.txt. No device identifiers. -->
+<DeviceInfo>
+<AuroMatic3DPreset>
+<Control>1</Control>
+<DispName>Auro-Matic Preset</DispName>
+<FuncName>AuroMatic3DPreset</FuncName>
+<List>
+<Value>
+<DispName>Small</DispName>
+<CmdNo>1</CmdNo>
+</Value>
+<Value>
+<DispName>Medium</DispName>
+<CmdNo>2</CmdNo>
+</Value>
+<Value>
+<DispName>Large</DispName>
+<CmdNo>3</CmdNo>
+</Value>
+<Value>
+<DispName>Movie</DispName>
+<CmdNo>5</CmdNo>
+</Value>
+<Value>
+<DispName>Speech</DispName>
+<CmdNo>4</CmdNo>
+</Value>
+</List>
+</AuroMatic3DPreset>
+<AuroMatic3DStrength>
+<Control>1</Control>
+<DispName>Auro-Matic Strength</DispName>
+<FuncName>AuroMatic3DStrength</FuncName>
+<MinValue>0</MinValue>
+<MaxValue>15</MaxValue>
+<DefaultValue>12</DefaultValue>
+<Step>1</Step>
+</AuroMatic3DStrength>
+<Auro3DMode>
+<Control>1</Control>
+<DispName>Auro-3D Mode</DispName>
+<FuncName>Auro3DMode</FuncName>
+<List>
+<Value>
+<DispName>Channel Expansion</DispName>
+<CmdNo>1</CmdNo>
+</Value>
+<Value>
+<DispName>Direct</DispName>
+<CmdNo>2</CmdNo>
+</Value>
+</List>
+</Auro3DMode>
+</DeviceInfo>
